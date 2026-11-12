@@ -18,8 +18,7 @@ copied. Pick your own block.
 **Windows (PowerShell)**
 
 ```powershell
-npm.cmd install
-npm.cmd install-scripts approve onnxruntime-node
+npm.cmd ci
 Copy-Item .env.example server\.env
 npm.cmd run agent:ingest
 npm.cmd run dev
@@ -28,8 +27,7 @@ npm.cmd run dev
 **macOS**
 
 ```bash
-npm install
-npm install-scripts approve onnxruntime-node
+npm ci
 cp .env.example server/.env
 npm run agent:ingest
 npm run dev
@@ -38,8 +36,7 @@ npm run dev
 **Linux**
 
 ```bash
-npm install
-npm install-scripts approve onnxruntime-node
+npm ci
 cp .env.example server/.env
 npm run agent:ingest
 npm run dev
@@ -50,9 +47,14 @@ to it.
 
 Notes on those commands:
 
-- `npm install-scripts approve onnxruntime-node` is needed on **npm 12 and newer**, which blocks
-  package install scripts by default. Without it the local embedding runtime may fall back to a
-  slower backend. On older npm versions the command does not exist; skip it.
+- Use `npm ci`, not `npm install`. It installs exactly what `package-lock.json` records, which is
+  what keeps everyone on the same versions — `@assistant-ui/react` and `react-markdown` are pinned
+  to exact versions because they are pre-1.0. Use `npm install` only when deliberately adding or
+  changing a dependency.
+- **npm 12 and newer** blocks package install scripts and will print a warning naming
+  `onnxruntime-node`, `esbuild`, and `protobufjs`. This is expected and everything works with them
+  blocked, verified on Linux. Only if the embedding model fails to load, run
+  `npm install-scripts approve onnxruntime-node` and then `npm ci` again.
 - On Windows, use `npm.cmd` if PowerShell's execution policy blocks the `npm` shim. Otherwise plain
   `npm` is fine.
 - `npm run agent:ingest` builds the local search index and is only needed for the AI companion. It
