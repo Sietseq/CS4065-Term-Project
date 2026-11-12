@@ -21,6 +21,7 @@
     "@huggingface/transformers": "^4.3.2",
     "@langchain/anthropic": "^1.6.4",
     "@langchain/core": "^1.4.0",
+    "@langchain/google-genai": "^2.3.6",
     "@langchain/openai": "^1.8.4",
     "langchain": "^1.6.5",
     "sqlite-vec": "^0.1.9",

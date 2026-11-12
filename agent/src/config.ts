@@ -1,15 +1,12 @@
 import path from "node:path";
+import type { AssistantMode, StudyPhase } from "@contoso/shared";
 
 /**
  * Assistant configuration. Everything that a study operator might reasonably change lives here and
  * is read from the environment, so no threshold or model name is hard-coded into behaviour.
  */
 
-/** Which study phase a request belongs to. Assistance is only ever allowed during practice. */
-export type StudyPhase = "practice" | "assessment";
-
-/** `agent` runs the tool-calling loop; `chain` runs a single retrieve-then-answer pass. */
-export type AssistantMode = "agent" | "chain";
+export type { AssistantMode, StudyPhase };
 
 export type EmbeddingsProvider = "local" | "openai";
 
@@ -29,7 +26,11 @@ export interface HintConfig {
 
 export interface AgentConfig {
   mode: AssistantMode;
-  /** A LangChain `provider:model` string, e.g. `openai:gpt-4.1-mini` or `anthropic:claude-...`. */
+  /**
+   * A LangChain `provider:model` string, resolved by `initChatModel`. Supported here:
+   * `openai:*` (OPENAI_API_KEY), `anthropic:*` (ANTHROPIC_API_KEY), and
+   * `google-genai:*` (GOOGLE_API_KEY or GEMINI_API_KEY, the Google AI Studio free tier).
+   */
   model: string;
   temperature: number;
   maxOutputTokens: number;

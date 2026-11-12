@@ -33,6 +33,14 @@ const state: WorkflowState | undefined = withState
 const assistant = await createAssistant({ config });
 console.log(`mode=${config.mode} model=${config.model} index=${assistant.backend}\n`);
 
+/** Which key the configured provider needs, for a readable failure message. */
+const keyNameFor = (model: string): string => {
+  const provider = model.split(":")[0];
+  if (provider === "anthropic") return "ANTHROPIC_API_KEY";
+  if (provider === "google-genai") return "GOOGLE_API_KEY (or GEMINI_API_KEY)";
+  return "OPENAI_API_KEY";
+};
+
 try {
   for await (const event of assistant.stream({
     sessionId: "cli",
@@ -51,6 +59,14 @@ try {
       }
     }
   }
+} catch (error) {
+  // A readable message beats a provider stack trace: the usual cause is a missing or wrong key.
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`\nThe assistant failed: ${message.split("\n")[0]}`);
+  if (/api[ _-]?key|unauthorized|401|403/i.test(message)) {
+    console.error(`Check ${keyNameFor(config.model)} in server/.env, or set ASSISTANT_DEV_FALLBACK=true to run without a provider.`);
+  }
+  process.exitCode = 1;
 } finally {
   await assistant.close();
 }
