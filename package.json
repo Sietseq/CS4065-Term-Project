@@ -1,0 +1,19 @@
+{
+  "name": "contoso-vacation-portal",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "client",
+    "server",
+    "shared"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @contoso/shared && concurrently -k \"npm run dev -w @contoso/client\" \"npm run dev -w @contoso/server\"",
+    "build": "npm run build -w @contoso/shared && npm run build -w @contoso/client && npm run build -w @contoso/server",
+    "typecheck": "npm run build -w @contoso/shared && npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0",
+    "typescript": "^5.9.0"
+  }
+}
