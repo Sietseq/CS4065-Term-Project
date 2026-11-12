@@ -1,31 +1,41 @@
-import { useEffect, useState } from "react";
-import { ORGANIZATION_NAME, type HealthResponse } from "@contoso/shared";
+import { DocumentLearning } from "./DocumentLearning";
+import { AILearning } from "./AILearning";
+import { Assessment } from "./Assessment";
 
 export function App() {
-  const [status, setStatus] = useState("Connecting to the server…");
+  const path = window.location.pathname.replace(/\/$/, "");
+  const exit = () => window.location.assign("/");
 
-  useEffect(() => {
-    const controller = new AbortController();
-    async function checkHealth() {
-      try {
-        const response = await fetch("/api/health", { signal: controller.signal });
-        if (!response.ok) throw new Error("Health check failed");
-        const health: HealthResponse = await response.json();
-        setStatus(health.status === "ok" ? "Server connected" : "Server unavailable");
-      } catch {
-        if (!controller.signal.aborted) setStatus("Server unavailable. Check that the backend is running.");
-      }
-    }
-    void checkHealth();
-    return () => controller.abort();
-  }, []);
+  if (path === "/standard") return <DocumentLearning onExit={exit} />;
+  if (path === "/assisted") return <AILearning onExit={exit} />;
+  if (path === "/assessment") return <Assessment onExit={exit} />;
 
   return (
-    <main>
-      <p className="eyebrow">{ORGANIZATION_NAME}</p>
-      <h1>Vacation portal</h1>
-      <p>The project workspace is ready for the vacation-request workflow.</p>
-      <p role="status">{status}</p>
+    <main className="mode-selection" aria-label="Choose a mode">
+      <button
+        className="button button-primary"
+        data-testid="mode-start-standard"
+        data-action="mode-start"
+        onClick={() => window.location.assign("/standard")}
+      >
+        Document learning
+      </button>
+      <button
+        className="button button-primary"
+        data-testid="mode-start-assisted"
+        data-action="mode-start"
+        onClick={() => window.location.assign("/assisted")}
+      >
+        AI learning
+      </button>
+      <button
+        className="button button-primary"
+        data-testid="mode-start-assessment"
+        data-action="mode-start"
+        onClick={() => window.location.assign("/assessment")}
+      >
+        Assessment
+      </button>
     </main>
   );
 }

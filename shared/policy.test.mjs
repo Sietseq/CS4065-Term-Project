@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { calendarDay, countWeekdays, validateVacation, reservedDays, saveVacation, createSeedRequests, STUDY_POLICY } from "./src/policy.ts";
+
+const draft = (overrides = {}) => ({ startDate: "2026-11-16", endDate: "2026-11-18", coverageId: "jordan", note: "", ...overrides });
+const codes = (value, requests = [], editingId, policy) => validateVacation(value, requests, editingId, policy).map(issue => issue.code);
+
+test("date-only arithmetic handles invalid dates, DST, leap day, and year boundaries", () => {
+  assert.equal(calendarDay("2026-02-30"), null);
+  assert.equal(calendarDay("2026-2-03"), null);
+  assert.notEqual(calendarDay("2028-02-29"), null);
+  assert.equal(countWeekdays("2026-10-30", "2026-11-02"), 2);
+  assert.equal(countWeekdays("2026-12-31", "2027-01-04"), 3);
+  assert.equal(countWeekdays("2028-02-28", "2028-03-01"), 3);
+  assert.equal(countWeekdays("2026-11-07", "2026-11-08"), 0);
+  assert.equal(countWeekdays("2026-11-09", "2026-11-08"), 0);
+  assert.equal(countWeekdays("bad", "2026-11-08"), 0);
+});
+test("notice boundary is inclusive and reference date is configurable", () => {
+  assert.ok(codes(draft({ startDate: "2026-11-06" })).includes("NOTICE"));
+  assert.ok(!codes(draft({ startDate: "2026-11-07" })).includes("NOTICE"));
+  assert.ok(codes(draft(), [], undefined, { ...STUDY_POLICY, referenceDate: "2026-11-12" }).includes("NOTICE"));
+});
+test("invalid and reversed dates, weekend-only periods, and invalid coverage are rejected", () => {
+  assert.ok(codes(draft({ startDate: "" })).includes("DATE"));
+  assert.ok(codes(draft({ endDate: "2026-11-15" })).includes("ORDER"));
+  assert.ok(codes(draft({ startDate: "2026-11-07", endDate: "2026-11-08" })).includes("WEEKDAYS"));
+  for (const coverageId of ["", "alex", "unknown"]) assert.ok(codes(draft({ coverageId })).includes("COVERAGE"));
+});
+test("overlap is inclusive, includes weekends, and ignores rejected requests", () => {
+  const seed = createSeedRequests();
+  assert.deepEqual(codes(draft(), seed), []);
+  assert.ok(codes(draft({ startDate: "2026-11-25", endDate: "2026-11-26" }), seed).includes("OVERLAP"));
+  const weekend = [{ ...draft({ startDate: "2026-11-13", endDate: "2026-11-16" }), id: "weekend", status: "pending" }];
+  assert.ok(codes(draft({ startDate: "2026-11-15", endDate: "2026-11-17" }), weekend).includes("OVERLAP"));
+});
+test("balance permits exact remaining days but rejects one day more", () => {
+  const requests = [{ ...draft({ startDate: "2026-12-01", endDate: "2026-12-30" }), id: "reserved", status: "approved" }];
+  assert.equal(reservedDays(requests), 22);
+  assert.deepEqual(codes(draft(), requests), []);
+  assert.ok(codes(draft({ endDate: "2026-11-19" }), requests).includes("BALANCE"));
+  assert.equal(reservedDays(createSeedRequests()), 8);
+});
+test("editing excludes original balance and overlap while preserving identity and pending status", () => {
+  const original = { ...draft({ startDate: "2026-11-09", endDate: "2026-12-11" }), id: "original", status: "pending" };
+  assert.equal(reservedDays([original]), 25);
+  const result = saveVacation([original], { ...original, endDate: "2026-12-10" }, "ignored", "original");
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.requests[0].id, "original");
+  assert.equal(result.requests[0].status, "pending");
+  assert.equal(reservedDays(result.requests), 24);
+  assert.equal(original.endDate, "2026-12-11");
+});
+test("approved, rejected, and missing requests cannot be edited", () => {
+  for (const id of ["VAC-1042", "VAC-1041", "missing"]) {
+    const seed = createSeedRequests(), result = saveVacation(seed, draft(), "ignored", id);
+    assert.ok(result.issues.some(issue => issue.code === "NOT_EDITABLE"));
+    assert.equal(result.requests, seed);
+  }
+});
+test("create, review validation, and edit form a repeatable in-memory flow", () => {
+  const seed = createSeedRequests(), created = saveVacation(seed, draft(), "VAC-new");
+  assert.deepEqual(created.issues, []);
+  assert.equal(created.requests.length, 4);
+  assert.equal(reservedDays(created.requests), 11);
+  const edited = saveVacation(created.requests, draft({ endDate: "2026-11-19" }), "ignored", "VAC-new");
+  assert.deepEqual(edited.issues, []);
+  assert.equal(edited.requests.length, 4);
+  assert.equal(reservedDays(edited.requests), 12);
+  assert.equal(edited.requests.find(request => request.id === "VAC-new").endDate, "2026-11-19");
+  const invalid = saveVacation(edited.requests, draft({ startDate: "2026-11-23", endDate: "2026-11-25" }), "bad");
+  assert.equal(invalid.requests, edited.requests);
+  assert.ok(invalid.issues.some(issue => issue.code === "OVERLAP"));
+  assert.deepEqual(createSeedRequests(), seed);
+});
