@@ -2,6 +2,8 @@ import { existsSync } from "node:fs";
 import { loadEnvFile } from "node:process";
 import express from "express";
 import type { HealthResponse } from "@contoso/shared";
+import { registerAssistantRoutes } from "./assistantRoutes.ts";
+import { registerSessionRoutes } from "./sessionRoutes.ts";
 
 if (existsSync(".env")) loadEnvFile(".env");
 
@@ -17,6 +19,9 @@ app.get("/api/health", (_request, response) => {
   const health: HealthResponse = { status: "ok" };
   response.json(health);
 });
+
+registerSessionRoutes(app);
+registerAssistantRoutes(app);
 
 app.listen(port, "127.0.0.1", () => {
   console.log(`Contoso API listening on http://127.0.0.1:${port}`);

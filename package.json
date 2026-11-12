@@ -5,15 +5,21 @@
   "workspaces": [
     "client",
     "server",
-    "shared"
+    "shared",
+    "agent"
   ],
   "scripts": {
-    "dev": "npm run build -w @contoso/shared && concurrently -k \"npm run dev -w @contoso/client\" \"npm run dev -w @contoso/server\"",
-    "build": "npm run build -w @contoso/shared && npm run build -w @contoso/client && npm run build -w @contoso/server",
-    "typecheck": "npm run build -w @contoso/shared && npm run typecheck --workspaces --if-present"
+    "dev": "npm run build -w @contoso/shared && npm run build -w @contoso/agent && concurrently -k \"npm run dev -w @contoso/client\" \"npm run dev -w @contoso/server\"",
+    "build": "npm run build -w @contoso/shared && npm run build -w @contoso/agent && npm run build -w @contoso/client && npm run build -w @contoso/server",
+    "typecheck": "npm run build -w @contoso/shared && npm run typecheck --workspaces --if-present",
+    "agent:ingest": "npm run build -w @contoso/shared && npm run ingest -w @contoso/agent",
+    "agent:ask": "npm run build -w @contoso/shared && npm run ask -w @contoso/agent",
+    "test": "npm run build -w @contoso/shared && node --test shared/policy.test.mjs agent/test/"
   },
   "devDependencies": {
+    "@types/node": "^26.6.6",
     "concurrently": "^9.2.0",
-    "typescript": "^5.9.0"
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
   }
 }

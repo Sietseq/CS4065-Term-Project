@@ -10,7 +10,9 @@
     "outDir": "dist",
     "types": [
       "node"
-    ]
+    ],
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true
   },
   "include": [
     "src"

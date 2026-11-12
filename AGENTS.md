@@ -1,4 +1,4 @@
-﻿# Agent Instructions
+# Agent Instructions
 
 ## Project objective
 Implement the vacation-request onboarding study described in PROJECT_SPEC.md. Read that file before implementation. Keep work focused on a small React/Vite frontend and Node.js backend, with standard practice, AI-assisted practice, and unassisted assessment modes.
@@ -13,7 +13,8 @@ Implement the vacation-request onboarding study described in PROJECT_SPEC.md. Re
 
 ## Suggested layout
 - client/: React UI, accessible portal controls, chat panel, event client, and mode-specific composition.
-- server/: request API, authoritative validation, LLM adapter, session configuration, logging, and export endpoints.
+- server/: request API, authoritative validation, session configuration, assistant endpoints, logging, and export endpoints.
+- agent/: the LangChain agent, local retrieval index, prompts, and read-only tools. The server calls it through `createAssistant` and owns the HTTP surface.
 - shared/: policy constants, date calculations, validation codes, request/task types, and event schemas.
 - docs/: fictional onboarding material and study operation instructions.
 

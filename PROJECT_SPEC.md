@@ -91,5 +91,35 @@ Send events to a local backend endpoint and persist them as append-only JSONL fo
 - Tests cover policy boundaries, edit accounting, assessment isolation, event deduplication, and one submission/edit study flow.
 - Setup documentation explains commands, configuration, fictional policies, task reset, and measurement definitions.
 
+## Implementation decisions
+
+Recorded as agreed during implementation; they refine how the design above is built and do not
+change the study design.
+
+- The AI companion lives in its own `agent/` workspace rather than inside `server/`, so it can be
+  tested and run on its own and its dependencies stay out of the API package. The server calls it
+  through one function and owns the HTTP surface.
+- LangChain JS v1 (`createAgent`) is the agent framework. The model is configured as a single
+  `provider:model` string resolved by `initChatModel`, so changing provider between OpenAI and
+  Anthropic is a configuration change with no separate code path.
+- The assistant supports two paths behind one configuration switch: a tool-calling agent (default)
+  and a single-pass retrieve-then-answer chain, sharing one prompt, retriever, and tool set.
+- The assistant's tools are read-only by construction. There is no tool that can create, edit, or
+  cancel a request, which is what enforces the rule that the assistant never acts for the user. One
+  tool previews validation for hypothetical dates and states in its own output that nothing is saved.
+- Retrieval is a local vector index: a sentence-transformer running inside Node for embeddings, and
+  SQLite with the `sqlite-vec` extension for storage. This costs no tokens, needs no key, works
+  offline, and is identical on every machine. The index is partitioned by record kind so that future
+  conversation memory can share it; conversation storage remains off by default. A brute-force JSON
+  index is used automatically if the extension cannot load.
+- The corpus is `docs/onboarding-handbook.md` plus the canonical policy sections from `shared/`. The
+  documentation and the assistant therefore state the same rules, and a test checks that the
+  handbook's policy numbers match the policy constants.
+- Assistant replies are streamed to the client as server-sent events over POST, so the companion
+  panel can render tokens as they arrive.
+- Study condition and phase live in a server-side session record, and assistance requires both the
+  AI condition and the practice phase. The URL and the request body are not trusted for this; the
+  agent additionally refuses an assessment turn as an independent second guard.
+
 ## Out of scope
 Full HR onboarding, payroll, real employee accounts, production authentication, manager approval workflows, calendar integrations, holiday calendars, and automated AI actions. Do not add these without an explicit scope change.
