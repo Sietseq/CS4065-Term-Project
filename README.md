@@ -32,7 +32,7 @@ The start screen at `/` contains only three equally styled buttons:
 
 All three currently open the same dashboard with identical visuals and behavior. The selected mode remains in the URL for later integration. Selecting a mode or exiting uses normal browser navigation; unsaved changes trigger the browser's leave-page warning. Handbook, AI guidance, assessment tasks, and mode-specific visuals are deferred.
 
-Overview shows available, reserved, and annual leave. Vacation requests supports status filters, request details, create/review/confirm, and pending-request edits. Each version keeps its UI and React state in its own TSX file. Policy functions, fictional seed data, and CSS remain shared. There is no assessment session or task gate yet.
+Overview shows available, reserved, and annual leave. Vacation requests supports status filters, request details, create/review/confirm, and pending-request edits. All three modes reuse the same presentational components and workflow-state hook. Each mode creates its own independent hook instance, so navigating to a different mode resets the in-memory scenario. Policy functions, fictional seed data, and CSS remain shared. There is no assessment session or task gate yet.
 
 The employee is Alex Morgan. The fixed study reference date is 2 November 2026; it is visible in the portal. The fictional allowance is 25 days. Seed requests reserve 8 days, leaving 17 available.
 
@@ -41,10 +41,11 @@ Requests are stored only in React memory. Refreshing, exiting, or starting a dif
 ## Policy and structure
 
 - `client/src/App.tsx`: three mode buttons and version selection.
-- `client/src/DocumentLearning.tsx`: document-learning version, including its UI and state.
-- `client/src/AILearning.tsx`: AI-learning version, including its UI and state.
-- `client/src/Assessment.tsx`: assessment version, including its UI and state.
-- `client/src/styles.css`: shared styling. No custom hooks, helper folder, or separate component files.
+- `client/src/DocumentLearning.tsx`, `AILearning.tsx`, `Assessment.tsx`: mode entry pages that compose shared UI components (mode-specific help, AI and assessment controls remain future work).
+- `client/src/components/VacationPortal.tsx`: shared portal shell, navigation, top bar, and notifications.
+- `client/src/components/vacation/`: reusable dashboard, request table/list, request details, form, review, and small UI components. `VacationScreens.tsx` chooses the active screen.
+- `client/src/hooks/useVacationPortal.ts`: shared workflow state, navigation, form changes, and policy validation. A new hook instance is used on each page.
+- `client/src/styles.css`: shared styling, with existing classes and instrumentation attributes preserved.
 - `shared/src/policy.ts`: policy constants, calendar-date arithmetic, validation, request types, and fresh seed data.
 - `server/`: Express scaffold with `GET /api/health` only.
 

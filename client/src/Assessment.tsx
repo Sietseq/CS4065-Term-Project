@@ -1,5 +1,12 @@
 import { VacationPortal } from "./components/VacationPortal";
+import { VacationScreens } from "./components/vacation/VacationScreens";
+import { useVacationPortal } from "./hooks/useVacationPortal";
 
 export function Assessment({ onExit }: { onExit: () => void }) {
-  return <VacationPortal onExit={onExit} />;
+  const portal = useVacationPortal();
+  return (
+    <VacationPortal portal={portal} onExit={onExit}>
+      <VacationScreens portal={portal} />
+    </VacationPortal>
+  );
 }
