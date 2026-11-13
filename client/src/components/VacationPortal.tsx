@@ -4,6 +4,7 @@ import type { VacationPortalController } from "../hooks/useVacationPortal";
 import { Brand } from "./vacation/Brand";
 import { Icon } from "./vacation/Icon";
 import { attrs, dateLabel } from "./vacation/utils";
+import type { StudySessionHandle } from "./assistant/useStudySession";
 
 interface VacationPortalProps {
   portal: VacationPortalController;
@@ -13,11 +14,12 @@ interface VacationPortalProps {
    * AI-learning page passes one, so the workflow itself stays identical in every mode.
    */
   companion?: ReactNode;
+  sessionStatus?: StudySessionHandle;
   children: ReactNode;
 }
 
 /** Shared navigation and shell; page-specific experiences can add their own content. */
-export function VacationPortal({ portal, onExit, companion, children }: VacationPortalProps) {
+export function VacationPortal({ portal, onExit, companion, sessionStatus, children }: VacationPortalProps) {
   const { view, navigate, notice, dismissNotice } = portal;
 
   return (
@@ -51,6 +53,8 @@ export function VacationPortal({ portal, onExit, companion, children }: Vacation
           <span>Study reference date: <strong>{dateLabel(STUDY_POLICY.referenceDate)}</strong></span>
         </div>
         <main className="portal-main">
+          {sessionStatus?.error && <p role="alert">Study session unavailable: {sessionStatus.error}</p>}
+          {sessionStatus && !sessionStatus.error && !sessionStatus.sessionId && <p role="status">Setting up study session…</p>}
           {notice && (
             <div className="success-banner" role="status">
               <Icon name="check" />

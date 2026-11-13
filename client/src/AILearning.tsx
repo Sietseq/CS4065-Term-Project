@@ -17,7 +17,7 @@ const AssistantPanel = lazy(() =>
 /** Assisted practice: the shared workflow plus the AI companion panel. */
 export function AILearning({ onExit }: { onExit: () => void }) {
   const portal = useVacationPortal();
-  const session = useStudySession("ai");
+  const session = useStudySession("ai", "practice");
 
   return (
     <VacationPortal
