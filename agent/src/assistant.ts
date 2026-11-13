@@ -19,7 +19,9 @@ import { createRetriever, formatContext, type Retriever } from "./retriever.ts";
 import { buildSystemPrompt } from "./prompts.ts";
 import { createTools } from "./tools.ts";
 import { scriptedReply } from "./fallback.ts";
-import type { AssistantReply, AssistantRequest, AssistantTurn, Citation } from "./types.ts";
+import type { AssistantEvent, AssistantReply, AssistantRequest, AssistantTurn, Citation } from "./types.ts";
+
+export type { AssistantEvent };
 
 /**
  * Thrown when assistance is requested for an assessment session. The server rejects these before
@@ -42,13 +44,6 @@ export class AssistantUnavailableError extends Error {
     this.name = "AssistantUnavailableError";
   }
 }
-
-/** One streamed piece of an assistant turn. */
-export type AssistantEvent =
-  | { type: "token"; text: string }
-  | { type: "tool"; name: string }
-  | { type: "done"; reply: AssistantReply }
-  | { type: "error"; code: string; message: string };
 
 export interface Assistant {
   readonly config: AgentConfig;
@@ -105,6 +100,8 @@ export async function createAssistant(options: CreateAssistantOptions = {}): Pro
   const ownsRetriever = !options.retriever;
 
   let model: BaseChatModel | null = options.model ?? null;
+  // An injected model carries its own credentials (or is a fake), so no key check applies to it.
+  const modelWasInjected = Boolean(options.model);
   const resolveModel = async (): Promise<BaseChatModel> => {
     if (!model) {
       try {
@@ -170,10 +167,20 @@ export async function createAssistant(options: CreateAssistantOptions = {}): Pro
     return finish(scriptedReply(request, hits), citations, [], startedAt, true);
   };
 
+  /** The environment variable a provider expects, for actionable error messages. */
+  const keyVariableFor = (provider: string): string => {
+    if (provider === "anthropic") return "ANTHROPIC_API_KEY";
+    if (provider === "google-genai") return "GOOGLE_API_KEY (or GEMINI_API_KEY)";
+    return "OPENAI_API_KEY";
+  };
+
+  /** Which environment variable each supported provider reads its key from. */
   const credentialsPresent = (): boolean => {
     const provider = config.model.split(":")[0];
     if (provider === "openai") return Boolean(process.env.OPENAI_API_KEY);
     if (provider === "anthropic") return Boolean(process.env.ANTHROPIC_API_KEY);
+    // Google AI Studio accepts either name; @langchain/google-genai reads both.
+    if (provider === "google-genai") return Boolean(process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY);
     return true;
   };
 
@@ -182,11 +189,24 @@ export async function createAssistant(options: CreateAssistantOptions = {}): Pro
     signal: AbortSignal | undefined,
   ): AsyncGenerator<AssistantEvent> {
     const startedAt = Date.now();
-    if (config.devFallback && !credentialsPresent()) {
-      const reply = await runFallback(request, startedAt);
-      yield { type: "token", text: reply.text };
-      yield { type: "done", reply };
-      return;
+    // Assessment is refused before anything else: a configuration problem must never be reported
+    // in place of "assistance is not permitted here".
+    if (request.phase === "assessment") throw new AssessmentAssistanceError();
+
+    if (!modelWasInjected && !credentialsPresent()) {
+      if (config.devFallback) {
+        const reply = await runFallback(request, startedAt);
+        yield { type: "token", text: reply.text };
+        yield { type: "done", reply };
+        return;
+      }
+      // Caught before the provider is called, so the panel shows this instead of a raw SDK message
+      // about key names the participant has no way to understand.
+      const provider = config.model.split(":")[0];
+      throw new AssistantUnavailableError(
+        `The assistant has no API key configured. Set ${keyVariableFor(provider)} in server/.env, ` +
+          "or set ASSISTANT_DEV_FALLBACK=true to run without a provider.",
+      );
     }
 
     const { citations, toolsUsed, context, message } = prepare(request);

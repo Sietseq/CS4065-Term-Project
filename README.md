@@ -18,8 +18,7 @@ copied. Pick your own block.
 **Windows (PowerShell)**
 
 ```powershell
-npm.cmd install
-npm.cmd install-scripts approve onnxruntime-node
+npm.cmd ci
 Copy-Item .env.example server\.env
 npm.cmd run agent:ingest
 npm.cmd run dev
@@ -28,8 +27,7 @@ npm.cmd run dev
 **macOS**
 
 ```bash
-npm install
-npm install-scripts approve onnxruntime-node
+npm ci
 cp .env.example server/.env
 npm run agent:ingest
 npm run dev
@@ -38,8 +36,7 @@ npm run dev
 **Linux**
 
 ```bash
-npm install
-npm install-scripts approve onnxruntime-node
+npm ci
 cp .env.example server/.env
 npm run agent:ingest
 npm run dev
@@ -50,9 +47,14 @@ to it.
 
 Notes on those commands:
 
-- `npm install-scripts approve onnxruntime-node` is needed on **npm 12 and newer**, which blocks
-  package install scripts by default. Without it the local embedding runtime may fall back to a
-  slower backend. On older npm versions the command does not exist; skip it.
+- Use `npm ci`, not `npm install`. It installs exactly what `package-lock.json` records, which is
+  what keeps everyone on the same versions — `@assistant-ui/react` and `react-markdown` are pinned
+  to exact versions because they are pre-1.0. Use `npm install` only when deliberately adding or
+  changing a dependency.
+- **npm 12 and newer** blocks package install scripts and will print a warning naming
+  `onnxruntime-node`, `esbuild`, and `protobufjs`. This is expected and everything works with them
+  blocked, verified on Linux. Only if the embedding model fails to load, run
+  `npm install-scripts approve onnxruntime-node` and then `npm ci` again.
 - On Windows, use `npm.cmd` if PowerShell's execution policy blocks the `npm` shim. Otherwise plain
   `npm` is fine.
 - `npm run agent:ingest` builds the local search index and is only needed for the AI companion. It
@@ -78,13 +80,59 @@ OPENAI_API_KEY=sk-...
 Switching provider is a configuration change only, with no code edit:
 
 ```ini
+# Anthropic
 ASSISTANT_MODEL=anthropic:claude-sonnet-4-5
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
+```ini
+# Google AI Studio (Gemini), which has a free tier
+ASSISTANT_MODEL=google-genai:gemini-3.6-flash
+GOOGLE_API_KEY=...
+```
+
+Three providers are installed and work with both assistant modes: `openai:*`, `anthropic:*`, and
+`google-genai:*`. Adding another is `npm install @langchain/<provider> -w @contoso/agent` plus the
+`provider:model` string; `initChatModel` resolves the rest.
+
+### Notes on the Gemini free tier
+
+Pick the model with care. The newest Gemini ids are often saturated on the free tier: measured on
+one key, `gemini-3.8-flash`, `gemini-3.7-flash`, and `gemini-flash-latest` all returned "This model
+is currently experiencing high demand" (one took 76 seconds before failing), while
+`gemini-3.6-flash` answered in ~1.3 s, `gemini-3.5-flash` in ~2.2 s, and `gemini-3.5-flash-lite` in
+~0.7 s. Availability shifts, so confirm against your own key before a study run:
+
+```bash
+# List the models your key can use. Keeps the key out of the URL and out of shell history files.
+curl -s -H "x-goog-api-key: $GOOGLE_API_KEY" \
+  "https://generativelanguage.googleapis.com/v1beta/models" \
+  | grep -o '"name": "models/[^"]*"'
+```
+
+Being listed is not the same as being usable: `gemini-2.5-flash` still appears in that list but now
+returns "no longer available". Send one test prompt to a candidate model before relying on it.
+
+Two things to weigh before using a free tier to collect data:
+
+- **Rate limits.** Free tiers cap requests per minute, and automatic hints add requests the
+  participant did not ask for. A limit breach surfaces as `ASSISTANT_UNAVAILABLE` with a **Try
+  again** button, so the portal keeps working, but a participant hitting it mid-task is a data
+  quality problem. Raising `ASSISTANT_INACTIVITY_MS` and the hint cooldown reduces the request rate.
+- **Data use.** Free consumer tiers often reserve the right to use submitted prompts to improve the
+  product, whereas paid tiers typically do not. Participants type free text into this panel, so
+  check the current terms for your key and reflect the answer in your consent form. If that is a
+  problem, use a paid key or keep the assistant on the scripted development fallback for pilots.
+
 Retrieval never calls a paid API. It embeds the corpus with a sentence-transformer that runs inside
 Node, so only the chat model costs tokens. Set `ASSISTANT_EMBEDDINGS=openai` to compare against
 hosted embeddings.
+
+Both assistant modes use that same local index: `agent` reaches it through the
+`search_onboarding_docs` tool and `chain` queries it directly, but the embedding model, the
+`sqlite-vec` file, and the score threshold are shared. The one difference is the query text — the
+agent searches with a query the model formulates, while the chain searches with the participant's
+own words — so the two modes can surface slightly different passages from the same index.
 
 Without a key you can still exercise the plumbing by setting `ASSISTANT_DEV_FALLBACK=true`, which
 enables a scripted responder. It is never enabled implicitly, every reply it produces is labelled as
@@ -135,6 +183,11 @@ the seed scenario. No requests are sent to an employer. Use fictional informatio
   policy validation.
 - `shared/src/policy.ts`: policy constants, calendar-date arithmetic, validation, request types, and
   fresh seed data. This is the single source of truth for the fictional policy.
+- `client/src/components/assistant/`: the AI companion panel. `AssistantPanel.tsx` renders the
+  thread through assistant-ui's external-store runtime; `useAssistantChat.ts` owns the conversation,
+  retry, and streaming; `useHintTriggers.ts` arms the automatic hints over the pure decision logic in
+  `hintPolicy.ts`; `assistantApi.ts` is the only place that speaks to the assistant endpoints; and
+  `studyEvents.ts` is the single seam for study instrumentation.
 - `agent/`: the LangChain agent, local retrieval, and prompts. See [agent/README.md](agent/README.md).
 - `docs/onboarding-handbook.md`: the fictional onboarding material, and the corpus the agent
   retrieves from.
@@ -143,6 +196,44 @@ the seed scenario. No requests are sent to an employer. Use fictional informatio
 Change `STUDY_POLICY.referenceDate` for a different fixed reference date, keeping seed dates
 aligned. Calendar calculations use date-only strings and UTC day arithmetic to avoid local timezone
 drift. Monday–Friday count inclusively; holidays are not excluded.
+
+## The AI companion panel
+
+The panel appears only in AI learning, as a persistent right rail beside the workflow, so guidance
+can be read while the form is being filled. Document learning and assessment render no panel and,
+because it is a lazily loaded chunk, never download its code at all.
+
+The chat UI is built on [assistant-ui](https://www.assistant-ui.com) with its **external-store
+runtime**: the library renders the thread and composer, while the messages array, message identity,
+retry, and streaming stay in `useAssistantChat.ts`. That keeps the study's instrumentation and hint
+behaviour under our control rather than inside a library's model.
+
+`@assistant-ui/react` is pinned to an exact version (no `^`) because it is pre-1.0 and its types
+carry `unstable_*` fields that may change in any release. Commit `package-lock.json` and have
+teammates install with `npm ci` so the whole tree, including transitive versions, is reproducible.
+
+Automatic hints follow the spec: one after a validation failure, one after `ASSISTANT_INACTIVITY_MS`
+of inactivity, a `ASSISTANT_HINT_COOLDOWN_MS` cooldown between them, no repeat for the same
+unresolved error, and no timers at all outside assisted practice. Inactivity detection pauses while
+the tab is hidden or a response is loading. Only committed interactions reset the idle clock; no
+keystrokes are recorded.
+
+Assistant answers render as markdown, so **bold** control names and numbered steps appear as
+formatting rather than raw `**` syntax, and the system prompt tells the model to use only that much.
+The element set is deliberately narrow, because assistant output is shaped by text the participant
+typed: raw HTML is never rendered, links render as plain text rather than anchors, images are
+dropped, and headings collapse to emphasised text. Participant messages are never treated as
+markdown — what they typed is what the panel shows, matching what the study records.
+
+While the agent is working, the panel shows what it is doing ("Looking up the handbook…") from the
+`tool` events on the stream, rather than a bare "Thinking…". The panel is also wrapped in an error
+boundary: if the chat library throws, the failure stays inside the panel and the vacation workflow
+and the participant's session survive.
+
+Stable identifiers on the panel: `assistant-panel`, `assistant-input`, `assistant-send`,
+`assistant-cancel`, `assistant-retry`, `assistant-expand`, `assistant-citations`, and
+`assistant-message-user` / `assistant-message-assistant` on turns, plus `assistant-progress` on the
+working indicator.
 
 ## API
 
@@ -173,10 +264,11 @@ npm test              # policy tests and agent tests
 npm run build         # shared, agent, client, server
 ```
 
-`npm test` runs 27 tests with no network access and no API key: policy date/balance boundaries and
-edit accounting, corpus chunking and handbook/policy agreement, vector-store ranking and partition
-behavior, and the assistant's assessment refusal, read-only tool inventory, input bounding, history
-limit, and streaming. They are not browser tests.
+`npm test` runs 37 tests with no network access and no API key: policy date/balance boundaries and
+edit accounting, hint thresholds/cooldown/suppression with a controlled clock, corpus chunking and
+handbook/policy agreement, vector-store ranking and partition behavior, and the assistant's
+assessment refusal, read-only tool inventory, input bounding, history limit, and streaming. They are
+not browser tests; the panel has unit coverage for its message conversion but no DOM test yet.
 
 Manually check all three start paths and direct URLs, keyboard focus, status filters, required-field
 errors, review/back/confirm, pending edits, approved/rejected read-only details, mode exit/reset, and
@@ -194,8 +286,10 @@ Build output goes to ignored `dist` directories, and the vector index to ignored
 
 ## Remaining study integration
 
-The agent and its endpoint exist, but the client does not use them yet. Still to do: the chat panel
-and handbook panel in the UI, automatic error and inactivity hints wired to the configured
-thresholds and cooldown, condition assignment in the client, the typed event schema and JSONL event
-collection, task definitions with machine-checkable expected state, timing, confidence capture, and
-researcher exports. Do not collect study results using this prototype yet.
+The agent, its endpoint, and the companion panel with automatic hints are in place. Still to do: the
+handbook panel for document learning (give it the same position and width as the AI panel, so the
+two conditions differ in content but not layout), the typed event schema and JSONL event collection
+behind `studyEvents.ts`, condition assignment and task definitions with machine-checkable expected
+state, timing, confidence capture, and researcher exports. A DOM-level test of the panel
+(inactivity, retry, assessment absence) is also outstanding. Do not collect study results using this
+prototype yet.

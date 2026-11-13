@@ -45,6 +45,30 @@ test("assistance is refused during assessment and never reaches the model", asyn
   await assistant.close();
 });
 
+test("assessment is refused even when no provider is configured", async () => {
+  // Regression: a credential pre-flight check once ran before the phase check, so an assessment
+  // request reported "no API key" instead of refusing assistance. The phase decision must not
+  // depend on configuration.
+  const previous = process.env;
+  const noKeys = { ...process.env };
+  delete noKeys.OPENAI_API_KEY;
+  delete noKeys.ANTHROPIC_API_KEY;
+  delete noKeys.GOOGLE_API_KEY;
+  delete noKeys.GEMINI_API_KEY;
+  process.env = noKeys;
+  try {
+    // No model injected, so the credential path is live; the retriever stub keeps it offline.
+    const assistant = await createAssistant({ config: config(), retriever: stubRetriever() });
+    await assert.rejects(
+      () => assistant.reply({ sessionId: "s0", phase: "assessment", trigger: "question", message: "help", history: [] }),
+      AssessmentAssistanceError,
+    );
+    await assistant.close();
+  } finally {
+    process.env = previous;
+  }
+});
+
 test("the assistant has no tool that can change a request", () => {
   const tools = createTools({ retriever: stubRetriever(), state: state(), topK: 4, collector: { record() {} } });
   const names = tools.map(tool => tool.name).sort();

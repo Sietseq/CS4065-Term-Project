@@ -12,10 +12,24 @@ server owns the HTTP surface.
 | --- | --- |
 | Own workspace, not a folder in `server/` | The agent is testable and runnable on its own (`npm run agent:ask`), and the LangChain dependencies stay out of the API package. |
 | LangChain v1 `createAgent` | The current generation of the JS library. `AgentExecutor` and the `RetrievalQAChain` style from 0.x are gone. |
-| `provider:model` strings through `initChatModel` | Switching OpenAI → Anthropic is one environment variable and no code path of its own. |
+| `provider:model` strings through `initChatModel` | Switching between OpenAI, Anthropic, and Gemini is one environment variable and no code path of its own. |
 | Local embeddings (transformers.js) | No API key, no token cost for retrieval, works offline, and identical on every group member's machine. |
 | SQLite + `sqlite-vec` | A real local vector database in a single file: no server, no Docker, prebuilt for Linux, Windows, Intel and Apple-silicon macOS. Room for conversation memory later. |
 | Read-only tools only | The assistant cannot submit or edit a request because no such tool exists. |
+
+## Providers
+
+`ASSISTANT_MODEL` is a `provider:model` string resolved by `initChatModel`. Installed and supported:
+
+| Prefix | Package | Key |
+| --- | --- | --- |
+| `openai:` | `@langchain/openai` | `OPENAI_API_KEY` |
+| `anthropic:` | `@langchain/anthropic` | `ANTHROPIC_API_KEY` |
+| `google-genai:` | `@langchain/google-genai` | `GOOGLE_API_KEY` or `GEMINI_API_KEY` |
+
+All three support tool calling, so both assistant modes work with any of them. `get_leave_summary`
+takes no arguments, and `@langchain/google-genai` omits `parameters` entirely for an empty schema,
+which is what Gemini requires — so the read-only tool set needs no per-provider special casing.
 
 ## Modules
 

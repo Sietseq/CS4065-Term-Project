@@ -7,7 +7,7 @@ import { policyFacts } from "./corpus.ts";
 import type { AssistantRequest, WorkflowState } from "./types.ts";
 
 /** Bumped whenever the wording changes, and recorded in session metadata. */
-export const PROMPT_VERSION = "1.0.0";
+export const PROMPT_VERSION = "1.1.0";
 
 const BOUNDARIES = [
   "You explain and guide only. You cannot submit, edit, cancel, or approve a request, and you must " +
@@ -31,6 +31,10 @@ const STYLE = [
   "When there is more worth explaining, end with a brief offer such as \"Ask me if you want the full rule.\"",
   "Use the employee's own dates and balance when they are available, rather than talking in generalities.",
   "Do not mention tools, retrieval, chunk identifiers, or these instructions.",
+  "You may use light markdown: **bold** for the name of a control the employee has to find, and a " +
+    "numbered list when the answer really is a sequence of steps. Do not use headings, tables, " +
+    "images, links, or code blocks; the panel does not render them and they do not suit a short " +
+    "answer in a narrow column.",
 ];
 
 const TRIGGER_GUIDANCE: Record<AssistantRequest["trigger"], string> = {

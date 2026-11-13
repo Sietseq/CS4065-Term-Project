@@ -8,11 +8,16 @@ import { attrs, dateLabel } from "./vacation/utils";
 interface VacationPortalProps {
   portal: VacationPortalController;
   onExit: () => void;
+  /**
+   * Optional study-condition panel rendered beside the workflow, such as the AI companion. Only the
+   * AI-learning page passes one, so the workflow itself stays identical in every mode.
+   */
+  companion?: ReactNode;
   children: ReactNode;
 }
 
 /** Shared navigation and shell; page-specific experiences can add their own content. */
-export function VacationPortal({ portal, onExit, children }: VacationPortalProps) {
+export function VacationPortal({ portal, onExit, companion, children }: VacationPortalProps) {
   const { view, navigate, notice, dismissNotice } = portal;
 
   return (
@@ -58,6 +63,7 @@ export function VacationPortal({ portal, onExit, children }: VacationPortalProps
           <footer className="portal-footer">Fictional data. Changes reset on refresh.</footer>
         </main>
       </div>
+      {companion}
     </div>
   );
 }
