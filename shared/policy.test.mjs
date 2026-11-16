@@ -73,3 +73,28 @@ test("create, review validation, and edit form a repeatable in-memory flow", () 
   assert.ok(invalid.issues.some(issue => issue.code === "OVERLAP"));
   assert.deepEqual(createSeedRequests(), seed);
 });
+
+import { VACATION_SCENARIOS, scenarioIssuesAreCorrect } from "./src/scenarios.ts";
+
+test("scenario issue scoring requires an exact match and permits retries", () => {
+  const scenario = VACATION_SCENARIOS.find(item => item.id === "practice-create-v1");
+  assert.ok(scenario);
+  assert.equal(scenarioIssuesAreCorrect(scenario, ["NOTICE"]), false);
+  assert.equal(scenarioIssuesAreCorrect(scenario, ["NOTICE", "COVERAGE", "BALANCE"]), false);
+  assert.equal(scenarioIssuesAreCorrect(scenario, ["COVERAGE", "NOTICE"]), true);
+  assert.equal(scenarioIssuesAreCorrect(scenario, ["NOTICE", "NOTICE", "COVERAGE"]), false);
+});
+
+test("scenario definitions cover both modes and phases with valid corrected details", () => {
+  assert.equal(VACATION_SCENARIOS.length, 4);
+  assert.deepEqual(new Set(VACATION_SCENARIOS.map(item => item.mode)), new Set(["create", "edit"]));
+  assert.deepEqual(new Set(VACATION_SCENARIOS.map(item => item.phase)), new Set(["practice", "assessment"]));
+  for (const scenario of VACATION_SCENARIOS) {
+    const seed = createSeedRequests();
+    const editId = scenario.mode === "edit" ? scenario.requestId : undefined;
+    assert.ok(editId === undefined || seed.some(request => request.id === editId && request.status === "pending"));
+    assert.deepEqual(validateVacation(scenario.initial, seed, editId).map(issue => issue.code).sort(), [...scenario.expectedIssueCodes].sort());
+    assert.deepEqual(validateVacation(scenario.corrected, seed, editId), []);
+    assert.deepEqual([scenario.expectedSaved.startDate, scenario.expectedSaved.endDate, scenario.expectedSaved.coverageId, scenario.expectedSaved.status], [scenario.corrected.startDate, scenario.corrected.endDate, scenario.corrected.coverageId, 'pending']);
+  }
+});
