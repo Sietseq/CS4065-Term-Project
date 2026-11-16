@@ -1,14 +1,18 @@
 import { VacationPortal } from "./components/VacationPortal";
-import { VacationScreens } from "./components/vacation/VacationScreens";
+import { ScenarioExperience } from "./components/scenarios/ScenarioExperience";
 import { useVacationPortal } from "./hooks/useVacationPortal";
 import { useStudySession } from "./components/assistant/useStudySession";
 
 export function DocumentLearning({ onExit }: { onExit: () => void }) {
-  const portal = useVacationPortal();
   const session = useStudySession("documentation", "practice");
+  const portal = useVacationPortal(session.sessionId);
   return (
     <VacationPortal portal={portal} onExit={onExit} sessionStatus={session}>
-      <VacationScreens portal={portal} />
+      <ScenarioExperience
+        portal={portal}
+        sessionId={session.sessionId}
+        phase="practice"
+      />
     </VacationPortal>
   );
 }

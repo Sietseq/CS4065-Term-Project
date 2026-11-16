@@ -26,7 +26,7 @@ export function RequestTable({ requests, filter = "all", onView }: RequestTableP
       <table>
         <caption className="sr-only">Vacation requests</caption>
         <thead><tr>
-          <th scope="col">Leave type</th><th scope="col">Dates</th>
+          <th scope="col">Leave type</th><th scope="col">Request ID</th><th scope="col">Dates</th>
           <th scope="col">Days</th><th scope="col">Status</th>
           <th scope="col"><span className="sr-only">Actions</span></th>
         </tr></thead>
@@ -39,6 +39,7 @@ export function RequestTable({ requests, filter = "all", onView }: RequestTableP
                   <span>Vacation<small>{colleagueName(request.coverageId)} · Coverage</small></span>
                 </span>
               </td>
+              <td className="request-id">{request.id}</td>
               <td>{dateLabel(request.startDate)}<small>to {dateLabel(request.endDate)}</small></td>
               <td>{countWeekdays(request.startDate, request.endDate)}</td>
               <td><StatusBadge status={request.status} /></td>

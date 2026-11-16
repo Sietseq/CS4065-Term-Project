@@ -153,10 +153,7 @@ The start screen at `/` contains only three equally styled buttons:
 - AI learning (`/assisted`)
 - Assessment (`/assessment`)
 
-All three currently open the same dashboard with identical visuals and behavior. The selected mode
-remains in the URL for later integration. Selecting a mode or exiting uses normal browser
-navigation; unsaved changes trigger the browser's leave-page warning. The handbook panel, the chat
-panel, assessment task screens, and mode-specific visuals are still deferred.
+Each mode opens the same two-step scenario experience. Participants identify policy violations from a fixed list; only an exact correct selection reveals corrected details and unlocks the shared request workflow. Practice and assessment each include a new request and a pending edit task. Standard practice includes the handbook panel, assisted practice includes the AI companion, and assessment includes neither. Unsaved request changes trigger the browser's leave-page warning.
 
 Overview shows available, reserved, and annual leave. Vacation requests supports status filters,
 request details, create/review/confirm, and pending-request edits. All three modes reuse the same
@@ -167,8 +164,7 @@ fictional seed data, and CSS remain shared.
 The employee is Alex Morgan. The fixed study reference date is 2 November 2026; it is visible in the
 portal. The fictional allowance is 25 days. Seed requests reserve 8 days, leaving 17 available.
 
-Requests are stored only in React memory. Refreshing, exiting, or starting a different mode restores
-the seed scenario. No requests are sent to an employer. Use fictional information only.
+Requests and task progress are stored in server memory per study session. The API restart clears sessions and requests. Starting practice creates a fresh seeded session; assessment reuses that session and resets the request seed when the server changes its phase to assessment. Refreshing the assessment page can resume server-held task state while the API remains running. No requests are sent to an employer. Use fictional information only.
 
 ## Structure
 
@@ -237,14 +233,14 @@ working indicator.
 
 ## API
 
-| Route | Purpose |
-| --- | --- |
-| `GET /api/health` | Liveness check. |
-| `POST /api/session` | Creates a session with an assigned `condition` (`documentation` or `ai`). Returns an opaque session id. |
-| `GET /api/session/:id` | Reads session metadata, including phase and whether the scripted fallback was used. |
-| `POST /api/session/:id/phase` | Moves a session between `practice` and `assessment`. |
-| `GET /api/assistant/config` | Hint thresholds and assistant mode. Never returns credentials. |
-| `POST /api/assistant/chat` | One assistant turn, streamed as server-sent events. |
+| Route                         | Purpose                                                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`             | Liveness check.                                                                                         |
+| `POST /api/session`           | Creates a session with an assigned `condition` (`documentation` or `ai`). Returns an opaque session id. |
+| `GET /api/session/:id`        | Reads session metadata, including phase and whether the scripted fallback was used.                     |
+| `POST /api/session/:id/phase` | Moves a session between `practice` and `assessment`.                                                    |
+| `GET /api/assistant/config`   | Hint thresholds and assistant mode. Never returns credentials.                                          |
+| `POST /api/assistant/chat`    | One assistant turn, streamed as server-sent events.                                                     |
 
 The chat endpoint streams `token`, `tool`, `done`, and `error` events. A client reads it with `fetch`
 and a stream reader rather than `EventSource`, because the request is a POST.
@@ -286,10 +282,4 @@ Build output goes to ignored `dist` directories, and the vector index to ignored
 
 ## Remaining study integration
 
-The agent, its endpoint, and the companion panel with automatic hints are in place. Still to do: the
-handbook panel for document learning (give it the same position and width as the AI panel, so the
-two conditions differ in content but not layout), the typed event schema and JSONL event collection
-behind `studyEvents.ts`, condition assignment and task definitions with machine-checkable expected
-state, timing, confidence capture, and researcher exports. A DOM-level test of the panel
-(inactivity, retry, assessment absence) is also outstanding. Do not collect study results using this
-prototype yet.
+The agent, endpoints, handbook panel, AI companion, and server-checked two-step scenario workflows are in place. Still to do: typed event collection with JSONL persistence and deduplication, task timing, confidence capture, researcher exports, and a DOM-level test of the panel (inactivity, retry, and assessment absence). Do not collect study results using this prototype yet; the task workflow does not yet produce the full researcher event and export record.

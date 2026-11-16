@@ -5,6 +5,7 @@ import type { HealthResponse } from "@contoso/shared";
 import { loadAgentConfig } from "@contoso/agent";
 import { registerAssistantRoutes } from "./assistantRoutes.ts";
 import { registerSessionRoutes } from "./sessionRoutes.ts";
+import { registerVacationRoutes } from "./vacationRoutes.ts";
 
 /**
  * The portal runs fine without the assistant, so a missing key is a warning rather than a failure.
@@ -46,6 +47,7 @@ app.get("/api/health", (_request, response) => {
 });
 
 registerSessionRoutes(app);
+registerVacationRoutes(app);
 registerAssistantRoutes(app);
 warnIfAssistantUnconfigured();
 
