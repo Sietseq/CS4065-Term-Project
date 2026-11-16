@@ -11,6 +11,7 @@ import type {
   AssistantTrigger,
   AssistantTurn,
   StudyCondition,
+  StudyPhase,
   StudySession,
   WorkflowState,
 } from "@contoso/shared";
@@ -45,6 +46,15 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
  */
 export const createStudySession = (condition: StudyCondition): Promise<StudySession> =>
   postJson<StudySession>("/api/session", { condition });
+
+export const getStudySession = (sessionId: string): Promise<StudySession> =>
+  fetch(`/api/session/${encodeURIComponent(sessionId)}`).then(async response => {
+    if (!response.ok) throw new AssistantRequestError("UNKNOWN_SESSION", "The study session is unavailable.");
+    return (await response.json()) as StudySession;
+  });
+
+export const updateStudyPhase = (sessionId: string, phase: StudyPhase): Promise<StudySession> =>
+  postJson<StudySession>(`/api/session/${encodeURIComponent(sessionId)}/phase`, { phase });
 
 export async function fetchAssistantConfig(): Promise<AssistantClientConfig> {
   const response = await fetch("/api/assistant/config");
