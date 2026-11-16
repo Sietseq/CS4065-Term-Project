@@ -63,6 +63,8 @@ Send events to a local backend endpoint and persist them as append-only JSONL fo
 
 ## Study procedure and measurements
 - Guided practice: both conditions receive comparable tasks, equal practice time, and the same underlying policy information.
+- Every task has two steps: participants select all policy issues from a fixed list, then an exact correct answer reveals corrected details and unlocks the create or pending-edit workflow. Incorrect selections can be retried without answer-specific feedback.
+- Submit issue answers and request forms to the server. The server checks expected saved request state before marking workflow completion; keep issue-identification and workflow outcomes separate.
 - Assessment: reset to a predefined comparable scenario and remove assistance. Use task definitions with machine-checkable expected request state.
 - Start timing when the participant explicitly begins and the task is available. Stop on the successful server-confirmed action that satisfies the task definition, not merely any submission.
 - Record elapsed wall time without subtracting idle time. Record visibility changes and reload interruptions; flag interrupted sessions for review rather than fabricating continuous monotonic timing across reloads.

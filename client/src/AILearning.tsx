@@ -1,8 +1,11 @@
 import { Suspense, lazy } from "react";
 import { PanelErrorBoundary } from "./components/assistant/PanelErrorBoundary";
-import { AGENT_HINT_FALLBACK, useStudySession } from "./components/assistant/useStudySession";
+import {
+  AGENT_HINT_FALLBACK,
+  useStudySession,
+} from "./components/assistant/useStudySession";
 import { VacationPortal } from "./components/VacationPortal";
-import { VacationScreens } from "./components/vacation/VacationScreens";
+import { ScenarioExperience } from "./components/scenarios/ScenarioExperience";
 import { useVacationPortal } from "./hooks/useVacationPortal";
 
 /**
@@ -11,13 +14,15 @@ import { useVacationPortal } from "./hooks/useVacationPortal";
  * a property of the build as well as of the server's session checks.
  */
 const AssistantPanel = lazy(() =>
-  import("./components/assistant/AssistantPanel").then(module => ({ default: module.AssistantPanel })),
+  import("./components/assistant/AssistantPanel").then((module) => ({
+    default: module.AssistantPanel,
+  })),
 );
 
 /** Assisted practice: the shared workflow plus the AI companion panel. */
 export function AILearning({ onExit }: { onExit: () => void }) {
-  const portal = useVacationPortal();
   const session = useStudySession("ai", "practice");
+  const portal = useVacationPortal(session.sessionId);
 
   return (
     <VacationPortal
@@ -25,7 +30,13 @@ export function AILearning({ onExit }: { onExit: () => void }) {
       onExit={onExit}
       companion={
         <PanelErrorBoundary sessionId={session.sessionId}>
-          <Suspense fallback={<aside className="companion companion-loading">Loading assistant…</aside>}>
+          <Suspense
+            fallback={
+              <aside className="companion companion-loading">
+                Loading assistant…
+              </aside>
+            }
+          >
             <AssistantPanel
               sessionId={session.sessionId}
               sessionError={session.error}
@@ -40,7 +51,11 @@ export function AILearning({ onExit }: { onExit: () => void }) {
         </PanelErrorBoundary>
       }
     >
-      <VacationScreens portal={portal} />
+      <ScenarioExperience
+        portal={portal}
+        sessionId={session.sessionId}
+        phase="practice"
+      />
     </VacationPortal>
   );
 }

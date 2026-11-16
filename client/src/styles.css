@@ -70,6 +70,7 @@ td { padding: 19px 16px; color: #485c76; border-bottom: 1px solid #edf0f5; white
 th:first-child, td:first-child { padding-left: 23px; }
 tbody tr:last-child td { border-bottom: 0; }
 td small { font-size: .68rem; }
+.table-scroll td.request-id { color: #65758c; font-size: .7rem; font-variant-numeric: tabular-nums; }
 .leave-cell { display: flex; align-items: center; gap: 9px; font-weight: 600; }
 .mini-icon { background: #f0f4fb; color: #6d86aa; padding: 8px; border-radius: 8px; }
 .status { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 4px 8px; font-size: .68rem; font-weight: 550; white-space: nowrap; }
@@ -262,3 +263,14 @@ textarea { resize: vertical; }
 .assistant-md blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
 .assistant-md-heading { margin: 0 0 6px; font-weight: 650; color: #16233a; }
 .assistant-md-table { overflow-x: auto; font-size: .95em; }
+
+.scenario-card { max-width: 780px; padding: 28px; }
+.scenario-card > p { color: var(--muted); font-size: .84rem; }
+.scenario-step { color: #4664bd !important; font-weight: 650; font-size: .72rem !important; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 8px; }
+.scenario-choices { border: 0; padding: 0; margin: 24px 0 10px; }
+.scenario-choices legend { font-size: .82rem; font-weight: 650; color: #405572; margin-bottom: 12px; }
+.scenario-choice { display: flex; align-items: flex-start; gap: 11px; padding: 13px 14px; border: 1px solid var(--border); border-radius: 7px; margin-bottom: 8px; color: #4a5d78; font-size: .8rem; cursor: pointer; }
+.scenario-choice input { width: 18px; min-height: 18px; height: 18px; margin: 1px 0 0; flex-shrink: 0; accent-color: var(--blue); }
+.scenario-choice:has(input:checked) { border-color: #9aaceb; background: #f3f6ff; }
+.scenario-error { color: #a34747 !important; background: #fff2f2; border-radius: 6px; padding: 11px 13px; }
+.scenario-details { max-width: 620px; }
