@@ -7,7 +7,7 @@ export function DocumentLearning({ onExit }: { onExit: () => void }) {
   const session = useStudySession("documentation", "practice");
   const portal = useVacationPortal(session.sessionId);
   return (
-    <VacationPortal portal={portal} onExit={onExit} sessionStatus={session}>
+    <VacationPortal portal={portal} onExit={onExit} sessionStatus={session} companion={<DocumentationPanel />>
       <ScenarioExperience
         portal={portal}
         sessionId={session.sessionId}
