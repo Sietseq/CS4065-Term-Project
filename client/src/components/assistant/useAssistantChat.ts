@@ -10,7 +10,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { AssistantTrigger, AssistantTurn, Citation, WorkflowState } from "@contoso/shared";
 import { AssistantRequestError, streamAssistantTurn } from "./assistantApi";
-import { emitStudyEvent } from "./studyEvents";
 
 export type PanelMessageStatus = "streaming" | "complete" | "failed";
 
@@ -137,23 +136,6 @@ export function useAssistantChat({
       const controller = new AbortController();
       abortRef.current = controller;
 
-      if (options.trigger === "question" || options.trigger === "expand") {
-        emitStudyEvent("assistant_message_sent", {
-          sessionId: activeSession,
-          messageId: assistantId,
-          trigger: options.trigger,
-          messageLength: text.length,
-          retry: isRetry,
-        });
-      } else {
-        emitStudyEvent("hint_shown", {
-          sessionId: activeSession,
-          messageId: assistantId,
-          trigger: options.trigger,
-          validationCodes: options.validationCodes,
-        });
-      }
-
       let streamed = "";
       // Set in the catch below; acted on after `finally` has cleared the in-flight guard.
       let recoverTo: string | null = null;
@@ -188,15 +170,7 @@ export function useAssistantChat({
           activeTool: undefined,
           error: undefined,
         });
-        emitStudyEvent("assistant_response_received", {
-          sessionId: activeSession,
-          messageId: assistantId,
-          trigger: options.trigger,
-          latencyMs: reply.latencyMs,
-          citationCount: reply.citations.length,
-          toolsUsed: reply.toolsUsed,
-          fallback: reply.fallback,
-        });
+
       } catch (error) {
         const aborted = controller.signal.aborted;
         const code =
@@ -217,12 +191,7 @@ export function useAssistantChat({
           text: streamed,
           activeTool: undefined,
         });
-        emitStudyEvent("assistant_request_failed", {
-          sessionId: activeSession,
-          messageId: assistantId,
-          trigger: options.trigger,
-          code,
-        });
+
         // The API forgot this session, usually because it restarted. In development, register a new
         // one and run the turn again so the panel keeps working; the client owns the history, so the
         // conversation continues intact.
@@ -260,7 +229,7 @@ export function useAssistantChat({
   /** Asks for the fuller explanation of the previous answer. */
   const expand = useCallback(
     (messageId: string) => {
-      emitStudyEvent("hint_expanded", { sessionId: sessionId ?? undefined, messageId });
+
       void runTurn({ trigger: "expand", text: "Please explain that in more detail." });
     },
     [runTurn, sessionId],

@@ -1,18 +1,16 @@
-import { useEffect, useState, type FormEvent } from "react";
-import type { StudyPhase, VacationDraft } from "@contoso/shared";
+import { useEffect, useState } from "react";
+import type { StudyPhase } from "@contoso/shared";
 import type { VacationPortalController } from "../../hooks/useVacationPortal";
 import { VacationScreens } from "../vacation/VacationScreens";
-import { attrs, dateLabel, colleagueName } from "../vacation/utils";
+import { attrs } from "../vacation/utils";
 import {
+  beginEvaluationTask,
   fetchScenarioState,
+  skipScenario,
   submitScenarioAnswer,
   type ScenarioTaskState,
 } from "./scenarioApi";
-
-const SCENARIO_IDS: Record<StudyPhase, string[]> = {
-  practice: ["practice-create-v1", "practice-edit-v1"],
-  assessment: ["assessment-create-v1", "assessment-edit-v1"],
-};
+import { EvaluationEnd } from "./EvaluationEnd";
 
 export function ScenarioExperience({
   portal,
@@ -23,276 +21,173 @@ export function ScenarioExperience({
   sessionId: string | null;
   phase: StudyPhase;
 }) {
-  const ids = SCENARIO_IDS[phase];
-  const [taskIndex, setTaskIndex] = useState(0);
-  const scenarioId = ids[taskIndex];
-  const [task, setTask] = useState<ScenarioTaskState | null>(null);
-  const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
+  const [state, setState] = useState<ScenarioTaskState>();
+  const [revision, setRevision] = useState(0);
+  const [codes, setCodes] = useState<string[]>([]);
+  const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [answerMessage, setAnswerMessage] = useState("");
-  const [workflowStarted, setWorkflowStarted] = useState(false);
-
+  const reload = () => setRevision((n) => n + 1);
   useEffect(() => {
     let active = true;
-    setTask(null);
-    setSelectedCodes([]);
-    setAnswerMessage("");
-    setWorkflowStarted(false);
-    if (!sessionId || !scenarioId) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError("");
-    void fetchScenarioState(sessionId, scenarioId)
-      .then((value) => {
-        if (!active) return;
-        setTask(value);
-        if (value.identified) {
-          setWorkflowStarted(true);
-          portal.navigate("dashboard");
+    if (!sessionId) return;
+    setState(undefined);
+    setMessage("");
+    setCodes([]);
+    void fetchScenarioState(sessionId)
+      .then((next) => {
+        if (active) {
+          portal.resetScenario(next.requests);
+          setState(next);
         }
       })
-      .catch((reason) => {
-        if (active)
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "Could not load this scenario.",
-          );
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+      .catch(() => {
+        if (active) setMessage("Could not load your scenario.");
       });
     return () => {
       active = false;
     };
-  }, [sessionId, scenarioId]);
-
-  function continueToNext() {
-    portal.clearTaskSubmission();
-    setTaskIndex((index) => index + 1);
-  }
-  if (!sessionId)
-    return (
-      <section className="card scenario-card" aria-live="polite">
-        <h1>Preparing your study task</h1>
-        <p>The task will appear when the study session is ready.</p>
-      </section>
-    );
-  if (taskIndex >= ids.length)
-    return (
-      <section
-        className="card scenario-card"
-        data-testid="scenario-all-complete"
-      >
-        <h1>Assigned scenarios complete</h1>
-        <p>
-          You have completed the new-request and pending-edit scenarios for this
-          phase.
-        </p>
-      </section>
-    );
-  if (loading)
-    return (
-      <section className="card scenario-card" aria-live="polite">
-        <h1>Loading scenario</h1>
-      </section>
-    );
-  if (error || !task)
-    return (
-      <section className="card scenario-card">
-        <h1>Scenario unavailable</h1>
-        <p role="alert">
-          {error || "The server did not return this scenario."}
-        </p>
-        <button
-          className="button button-secondary"
-          {...attrs("scenario-retry-load")}
-          onClick={() => {
-            setLoading(true);
-            setError("");
-            void fetchScenarioState(sessionId, scenarioId)
-              .then((value) => {
-                setTask(value);
-                if (value.identified) {
-                  setWorkflowStarted(true);
-                  portal.navigate("dashboard");
-                }
-              })
-              .catch((reason) =>
-                setError(
-                  reason instanceof Error
-                    ? reason.message
-                    : "Could not load this scenario.",
-                ),
-              )
-              .finally(() => setLoading(false));
-          }}
-        >
-          Retry
-        </button>
-      </section>
-    );
-
-  const isComplete = task.completed || portal.taskSubmission === true;
-  const submissionMismatch = portal.taskSubmission === false;
-  if (isComplete || submissionMismatch)
-    return (
-      <section
-        className="card scenario-card"
-        data-testid="scenario-result"
-        aria-live="polite"
-      >
-        <h1>{isComplete ? "Task complete" : "Request saved"}</h1>
-        <p>
-          {isComplete
-            ? "The server confirmed the expected request state."
-            : "The request was saved, but it did not match the task target. This task is recorded as incomplete."}
-        </p>
-        <button
-          className="button button-primary"
-          {...attrs("scenario-next")}
-          onClick={continueToNext}
-        >
-          {taskIndex + 1 < ids.length
-            ? "Continue to next scenario"
-            : "Finish scenarios"}
-        </button>
-      </section>
-    );
-
-  if (workflowStarted && task.corrected)
-    return (
-      <>
-        <section
-          className="card scenario-card scenario-guidance"
-          data-testid="scenario-corrected"
-        >
-          <p className="scenario-step">Step 2 of 2</p>
-          <h1>Corrected request information</h1>
-          <p>
-            Use these details to complete the{" "}
-            {task.scenario.mode === "edit"
-              ? "pending request edit"
-              : "new request"}{" "}
-            from the portal.
-          </p>
-          <dl className="detail-grid scenario-details">
-            <div>
-              <dt>Start date</dt>
-              <dd>{dateLabel(task.corrected.startDate)}</dd>
-            </div>
-            <div>
-              <dt>End date</dt>
-              <dd>{dateLabel(task.corrected.endDate)}</dd>
-            </div>
-            <div>
-              <dt>Coverage colleague</dt>
-              <dd>{colleagueName(task.corrected.coverageId)}</dd>
-            </div>
-            {task.scenario.mode === "edit" && (
-              <div>
-                <dt>Request</dt>
-                <dd>{task.scenario.requestId}</dd>
-              </div>
-            )}
-          </dl>
-          <p>
-            {task.scenario.mode === "edit"
-              ? `Open Vacation requests, find ${task.scenario.requestId}, and choose Edit details.`
-              : "Select Vacation request from the portal to start a new request."}
-          </p>
-          {portal.requestError && <p role="alert">{portal.requestError}</p>}
-        </section>
-        <VacationScreens portal={portal} scenarioId={scenarioId} />
-      </>
-    );
-
-  async function identify(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  }, [sessionId, revision]);
+  const scenario = state?.scenario;
+  const [timedTask, setTimedTask] = useState("");
+  const assignmentId = state?.answered ? scenario?.id : undefined;
+  useEffect(() => {
+    if (phase !== "assessment" || !assignmentId || !sessionId) return;
+    let active = true;
+    const begin = () => {
+      if (document.hidden) return;
+      document.removeEventListener("visibilitychange", begin);
+      void beginEvaluationTask(sessionId, assignmentId).then(() => {
+        if (active) setTimedTask(assignmentId);
+      }).catch(() => {
+        if (active) setMessage("Could not start the portal task. Refresh the scenario to retry.");
+      });
+    };
+    document.addEventListener("visibilitychange", begin);
+    begin();
+    return () => { active = false; document.removeEventListener("visibilitychange", begin); };
+  }, [phase, sessionId, assignmentId]);
+  const portalReady = phase === "practice" || timedTask === assignmentId;
+  async function act(action: () => Promise<void>) {
     setBusy(true);
-    setAnswerMessage("");
+    setMessage("");
     try {
-      const result = await submitScenarioAnswer(
-        sessionId!,
-        scenarioId,
-        selectedCodes,
-      );
-      if (!result.correct || !result.corrected) {
-        setAnswerMessage(
-          "That selection is not correct yet. Review the information and try again.",
-        );
-        return;
-      }
-      setTask((current) =>
-        current
-          ? {
-              ...current,
-              identified: true,
-              corrected: result.corrected as VacationDraft,
-            }
-          : current,
-      );
-      setSelectedCodes([]);
-      setWorkflowStarted(true);
-      portal.navigate("dashboard");
-    } catch (reason) {
-      setAnswerMessage(
-        reason instanceof Error
-          ? reason.message
-          : "Your answer could not be submitted. Try again.",
+      await action();
+    } catch {
+      setMessage(
+        "The server could not confirm this action. Refresh to check your progress.",
       );
     } finally {
       setBusy(false);
     }
   }
-
+  if (!state || !sessionId)
+    return (
+      <section className="card">
+        <p>{message || "Preparing your scenario…"}</p>
+        {message && (
+          <button {...attrs("scenario-reload")} onClick={reload}>
+            Retry
+          </button>
+        )}
+      </section>
+    );
+  if (!scenario)
+    return phase === "assessment" ? (
+      <EvaluationEnd id={sessionId} surveyed={state.surveyed} />
+    ) : (
+      <section className="card">
+        <h1>Practice complete</h1>
+        <a href="/" {...attrs("practice-home")}>
+          Return home for evaluation
+        </a>
+      </section>
+    );
   return (
-    <section className="card scenario-card" data-testid="scenario-identify">
-      <p className="scenario-step">Step 1 of 2</p>
-      <h1>{task.scenario.title}</h1>
-      <p>{task.scenario.prompt}</p>
-      <form onSubmit={identify}>
-        <fieldset className="scenario-choices">
-          <legend>Select every rule this request violates</legend>
-          {task.scenario.issueChoices.map((issue) => (
-            <label className="scenario-choice" key={issue.code}>
-              <input
-                type="checkbox"
-                data-testid={`scenario-issue-${issue.code}`}
-                data-action="scenario-issue-select"
-                checked={selectedCodes.includes(issue.code)}
-                onChange={(event) =>
-                  setSelectedCodes((current) =>
-                    event.target.checked
-                      ? [...current, issue.code]
-                      : current.filter((code) => code !== issue.code),
-                  )
+    <>
+      <section className="card scenario-card">
+        <p>
+          {phase === "assessment" ? "Evaluation" : "Practice"} {state.index + 1}{" "}
+          of {state.total}
+        </p>
+        <h1>{scenario.title}</h1>
+        {portal.taskSubmission ? (
+          <>
+            <p>Request saved.</p>
+            <button {...attrs("scenario-next")} onClick={reload}>
+              Continue
+            </button>
+          </>
+        ) : state.answered ? (
+          <>
+            <p>{scenario.brief}</p>
+            {phase === "assessment" && (
+              <button
+                disabled={busy || !portalReady}
+                {...attrs("scenario-skip")}
+                onClick={() =>
+                  void act(async () => {
+                    await skipScenario(sessionId, scenario.id);
+                    reload();
+                  })
                 }
-              />
-              <span>{issue.label}</span>
-            </label>
-          ))}
-        </fieldset>
-        {answerMessage && (
-          <p role="alert" className="scenario-error">
-            {answerMessage}
+              >
+                Move on without saving
+              </button>
+            )}
+          </>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act(async () => {
+                const result = await submitScenarioAnswer(
+                  sessionId,
+                  scenario.id,
+                  codes,
+                );
+                if (result.accepted) reload();
+                else setMessage("Review the proposed request and try again.");
+              });
+            }}
+          >
+            {scenario.prompt.split("\n\n").map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+            <fieldset>
+              <legend>Which vacation policies would this {scenario.mode === "edit" ? "change" : "request"} violate? Select all that apply.</legend>
+              {scenario.issueChoices.map((issue) => (
+                <label className="scenario-choice" key={issue.code}>
+                  <input
+                    type="checkbox"
+                    {...attrs("scenario-issue-" + issue.code)}
+                    checked={codes.includes(issue.code)}
+                    onChange={(e) =>
+                      setCodes(
+                        e.target.checked
+                          ? [...codes, issue.code]
+                          : codes.filter((x) => x !== issue.code),
+                      )
+                    }
+                  />
+                  {issue.label}
+                </label>
+              ))}
+            </fieldset>
+            <button disabled={busy} {...attrs("scenario-identify-submit")}>
+              Submit answer
+            </button>
+          </form>
+        )}
+        {message && (
+          <p role="alert">
+            {message}{" "}
+            <button {...attrs("scenario-refresh")} onClick={reload}>
+              Refresh scenario
+            </button>
           </p>
         )}
-        <div className="form-actions">
-          <button
-            type="submit"
-            className="button button-primary"
-            {...attrs("scenario-identify-submit")}
-            disabled={busy}
-          >
-            {busy ? "Checking answer…" : "Submit answer"}
-          </button>
-        </div>
-      </form>
-    </section>
+      </section>
+      {state.answered && portalReady && !portal.taskSubmission && (
+        <VacationScreens portal={portal} scenarioId={scenario.id} />
+      )}
+    </>
   );
 }

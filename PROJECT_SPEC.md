@@ -16,7 +16,7 @@ Build a small fictional workplace portal to study whether AI-assisted learning p
 2. AI-assisted (/assisted): the same workflow with a companion panel, conversation history, error hints, and inactivity prompts during guided practice.
 3. Assessment (/assessment): the same workflow with a new comparable task, no documentation or AI assistance, and measurement controls.
 
-Instrument all modes consistently. Record study condition (documentation or AI), phase (practice or assessment), task ID, and session ID separately from the displayed mode. Assessment retains the participant's assigned condition without exposing assistance. Task controls and measurement summaries belong outside the participant's workflow. Never render chat, hints, or policy help during assessment, and reject assessment chat requests on the server. Normal validation feedback remains identical in all modes.
+Retain the externally assigned condition during assessment. All scenarios use the same normal portal validation.
 
 ## Portal experience
 Use a fictional organization named Contoso. Include a dashboard with leave balance, a requests list with status filters, request details, and a create/edit form with a review step. Use realistic fictional seed requests with pending, approved, and rejected statuses. Provide clear loading, empty, success, and failure states. Support keyboard navigation and labeled controls.
@@ -47,51 +47,17 @@ Support loading, timeout, retry, and API failure states. Retrying chat must not 
 ## Interaction identifiers and logging
 Give every meaningful interactive control a stable, descriptive data-testid and data-action attribute. Use semantic HTML, accessible names, and labels independently of these attributes. Examples: vacation-start-date, vacation-review, vacation-submit, vacation-edit, assistant-send, and assessment-start. Repeated rows use a stable request identifier rather than array position.
 
-Use a typed event schema with eventId, eventName, schemaVersion, timestamp, sessionId, participantId, condition, phase, mode, taskId, and a small structured payload. Timestamp uses UTC ISO format. Use monotonic elapsed time for task duration within a page session. Include policy and application versions in session metadata.
+## Pilot protocol
 
-Initial event names:
-- session_started, task_started, task_completed, task_abandoned
-- navigation_changed, control_activated, field_committed
-- vacation_review_opened, vacation_request_submitted, vacation_request_updated
-- validation_failed, documentation_opened
-- assistant_message_sent, assistant_response_received, assistant_request_failed
-- hint_shown, hint_expanded, confidence_submitted
+Researchers assign 16 participants equally across conditions. Participants choose the assigned practice mode on the existing homepage. Both modes use four identical practice scenarios. Keep only transient workflow state and allow retries. Return to the homepage to start immediate, unassisted assessment in the same session. Do not collect practice measurements, interaction events or conversations.
 
-Log committed field changes and meaningful actions, not raw keystrokes. Do not put notes, chat text, API keys, or names into generic interaction events. Record only field identifiers and permitted structured values needed for the study. Full conversation storage is off by default and requires a deliberate study configuration and consent process.
+Use eight scenarios in total. Both phases cover notice and coverage, overlap and balance during a pending edit, reversed dates and weekend-only requests. Use different workplace details and order during assessment. Start each scenario with fresh seed requests. The design target is 15–20 minutes.
 
-Send events to a local backend endpoint and persist them as append-only JSONL for the prototype. Deduplicate by eventId. Use a bounded client retry queue, show logging failure to the researcher, and do not silently mark incomplete records as complete. Provide researcher exports in JSON and CSV. Keep exports and study controls outside participant navigation; the local prototype is not a public production deployment.
+In assessment, score the first select-all submission by exact set equality and unlock the portal regardless of correctness. Preserve normal policy validation. Finalize the task at the first policy-valid save and score its persisted action, dates, coverage, identity and status. Allow an explicit skip after the policy question. Keep all four assigned scenarios in both accuracy denominators. Withhold scores until the researcher handoff.
 
-## Study procedure and measurements
-- Guided practice: both conditions receive comparable tasks, equal practice time, and the same underlying policy information.
-- Every task has two steps: participants select all policy issues from a fixed list, then an exact correct answer reveals corrected details and unlocks the create or pending-edit workflow. Incorrect selections can be retried without answer-specific feedback.
-- Submit issue answers and request forms to the server. The server checks expected saved request state before marking workflow completion; keep issue-identification and workflow outcomes separate.
-- Assessment: reset to a predefined comparable scenario and remove assistance. Use task definitions with machine-checkable expected request state.
-- Start timing when the participant explicitly begins and the task is available. Stop on the successful server-confirmed action that satisfies the task definition, not merely any submission.
-- Record elapsed wall time without subtracting idle time. Record visibility changes and reload interruptions; flag interrupted sessions for review rather than fabricating continuous monotonic timing across reloads.
-- Count an error when a participant attempts review or submission and validation fails. Assign an attempt ID so client/server reports of the same failure count once. Store individual validation codes separately, while the primary error metric counts failed attempts.
-- Record a valid but task-incorrect submission separately as a task mismatch; it does not complete the task. Report validation errors and task mismatches separately and define any combined score before collecting data.
-- Collect confidence after assessment on a 1–5 scale: "How confident are you that you could complete a similar vacation request without help?" Label both endpoints.
-- Capture optional feedback on assistant usefulness after assisted practice, separately from confidence.
-- Distinguish completed, abandoned, and interrupted tasks. Export raw events and a derived per-task summary.
+Measure evaluation portal time from the visible assignment's start notification until the server confirms a save or accepts a skip. Include idle time. A page reload during the task marks timing interrupted and exports null seconds. Count each rejected review or save once, even when it violates several rules. A valid save that misses the assignment adds one incorrect save. Export both counts and their sum per scenario. A skip retains the mistakes already made.
 
-## Implementation milestones
-1. Scaffold workspace, shared types, fixed seed data, policy documentation, and environment example.
-2. Implement dashboard, request list, submission/review, pending edits, and authoritative validation.
-3. Add stable interaction attributes and reliable structured logging.
-4. Add standard and assisted practice modes, backend LLM integration, and automatic hints.
-5. Add assessment task definitions, isolation from assistance, measurements, confidence, and exports.
-6. Verify the complete study flow and document local setup and reset instructions.
-
-## Acceptance criteria
-- All modes use the same request components and policy validation.
-- Users can create a valid request and modify a pending request; invalid requests produce actionable feedback.
-- Editing correctly recalculates the balance and excludes the original request from overlap checks.
-- Every important control has stable identifiers and usable accessible semantics.
-- Assisted practice supports questions, error hints, inactivity hints, and graceful API failure.
-- Assessment offers no AI or documentation access through its UI or backend session permissions.
-- Task completion requires the expected saved state; metrics and exports reproduce the recorded actions.
-- Tests cover policy boundaries, edit accounting, assessment isolation, event deduplication, and one submission/edit study flow.
-- Setup documentation explains commands, configuration, fictional policies, task reset, and measurement definitions.
+Collect three seven-point agreement ratings on ease, support helpfulness, and overall satisfaction, plus optional feedback. Export the condition, opaque participant ID, ordered scenario outcomes, counts, percentages and questionnaire as JSON. Export before restarting the API. This design measures immediate knowledge acquisition and independent task performance.
 
 ## Implementation decisions
 

@@ -153,13 +153,11 @@ The start screen at `/` contains only three equally styled buttons:
 - AI learning (`/assisted`)
 - Assessment (`/assessment`)
 
-Each mode opens the same two-step scenario experience. Participants identify policy violations from a fixed list; only an exact correct selection reveals corrected details and unlocks the shared request workflow. Practice and assessment each include a new request and a pending edit task. Standard practice includes the handbook panel, assisted practice includes the AI companion, and assessment includes neither. Unsaved request changes trigger the browser's leave-page warning.
+Each practice condition uses the same four scenarios and allows retries. Assessment accepts the first policy answer and opens the task without correctness feedback. Each scenario begins with fresh requests.
 
 Overview shows available, reserved, and annual leave. Vacation requests supports status filters,
 request details, create/review/confirm, and pending-request edits. All three modes reuse the same
-presentational components and workflow-state hook. Each mode creates its own independent hook
-instance, so navigating to a different mode resets the in-memory scenario. Policy functions,
-fictional seed data, and CSS remain shared.
+presentational components and workflow-state hook. Each scenario starts with its own seeded request state. Policy functions, fictional seed data, and CSS remain shared.
 
 The employee is Alex Morgan. The fixed study reference date is 2 November 2026; it is visible in the
 portal. The fictional allowance is 25 days. Seed requests reserve 8 days, leaving 17 available.
@@ -282,4 +280,6 @@ Build output goes to ignored `dist` directories, and the vector index to ignored
 
 ## Remaining study integration
 
-The agent, endpoints, handbook panel, AI companion, and server-checked two-step scenario workflows are in place. Still to do: typed event collection with JSONL persistence and deduplication, task timing, confidence capture, researcher exports, and a DOM-level test of the panel (inactivity, retry, and assessment absence). Do not collect study results using this prototype yet; the task workflow does not yet produce the full researcher event and export record.
+Assign eight participants per condition externally. Use the same tab and API process throughout each session. Finish practice, return home, then select Assessment. Each evaluation results row includes seconds spent on the portal assignment through the first saved request or skip. A reload during this interval marks the duration interrupted. Rejected reviews and saves each count as one validation failure. A saved request that misses the assignment adds one incorrect save. The JSON includes both counts and total mistakes. Practice is untimed.
+
+One exact first policy answer earns one point. The first policy-valid saved action earns one task point if the operation, dates, colleague and persisted request match the assignment. Skips and incorrect saves earn zero task points. Both denominators are four. After the common questionnaire, open researcher results and download JSON before restarting the API. The 15–20 minute target requires pilot verification. The experiment measures immediate independent performance.

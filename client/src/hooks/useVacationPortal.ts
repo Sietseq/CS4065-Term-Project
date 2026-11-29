@@ -4,13 +4,13 @@ import {
   countWeekdays, reservedDays,
   type VacationDraft, type VacationRequest, type RequestStatus, type ValidationIssue,
 } from "@contoso/shared";
-import { fetchSessionRequests, ScenarioApiError, submitScenarioForm } from "../components/scenarios/scenarioApi";
+import { countFailedReview, fetchSessionRequests, ScenarioApiError, submitScenarioForm } from "../components/scenarios/scenarioApi";
 import { blankDraft } from "../components/vacation/utils";
 
 export type VacationView = "dashboard" | "requests" | "details" | "form" | "review";
 export type RequestFilter = "all" | RequestStatus;
 
-export function useVacationPortal(sessionId: string | null) {
+export function useVacationPortal(sessionId: string | null, evaluation = false) {
   const [view, setView] = useState<VacationView>("dashboard");
   const [requests, setRequests] = useState<VacationRequest[]>(createSeedRequests);
   const [requestsLoaded, setRequestsLoaded] = useState(false);
@@ -67,19 +67,20 @@ export function useVacationPortal(sessionId: string | null) {
   function updateDraft(field: keyof VacationDraft, value: string) {
     setDraft(previous => ({ ...previous, [field]: value })); setDraftChanged(true); setIssues([]);
   }
-  function review(event: FormEvent<HTMLFormElement>) {
+  function review(event: FormEvent<HTMLFormElement>, scenarioId: string) {
     event.preventDefault();
     const nextIssues = validateVacation(draft, requests, editingId);
     setIssues(nextIssues);
+    if (evaluation && sessionId && nextIssues.length) countFailedReview(sessionId, scenarioId);
     if (!nextIssues.length) setView("review");
   }
   async function confirmRequest(scenarioId: string) {
     if (!sessionId) return;
     try {
-      const result = await submitScenarioForm(sessionId, scenarioId, draft);
+      const result = await submitScenarioForm(sessionId, scenarioId, draft, editingId, evaluation);
       setRequests(result.requests); setRequestsLoaded(true); setRequestError("");
       setTaskSubmission(result.taskCompleted); setChanged(true); setDraftChanged(false); setView("requests"); setFilter("all");
-      setNotice(result.taskCompleted ? "Request saved and confirmed for this task." : "Request saved, but it did not match the task target.");
+      setNotice("Request saved.");
     } catch (error) {
       if (error instanceof ScenarioApiError && error.issues.length) setIssues(error.issues);
       else setIssues([{ code: "DATE", field: "form", message: error instanceof Error ? error.message : "The request could not be saved. Try again." }]);
@@ -97,6 +98,11 @@ export function useVacationPortal(sessionId: string | null) {
     view, requests, requestsLoaded, requestError, filter, setFilter, selected, editingId, draft, issues, notice,
     reserved, available, formAvailable, days, headingRef, errorsRef, taskSubmission,
     navigate, openRequest, startForm, updateDraft, review, confirmRequest,
+    resetScenario(rows: VacationRequest[]) {
+      setRequests(rows); setRequestsLoaded(true); setView("dashboard"); setIssues([]); setNotice("");
+      setDraftChanged(false); setChanged(false); setSelectedId(null); setEditingId(undefined); setDraft(blankDraft());
+      setTaskSubmission(null); setFilter("all"); setRequestError("");
+    },
     clearTaskSubmission: () => setTaskSubmission(null),
     backToForm: () => setView("form"), dismissNotice: () => setNotice(""),
   };

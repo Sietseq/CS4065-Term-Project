@@ -86,7 +86,7 @@ test("scenario issue scoring requires an exact match and permits retries", () =>
 });
 
 test("scenario definitions cover both modes and phases with valid corrected details", () => {
-  assert.equal(VACATION_SCENARIOS.length, 4);
+  assert.equal(VACATION_SCENARIOS.length, 8);
   assert.deepEqual(new Set(VACATION_SCENARIOS.map(item => item.mode)), new Set(["create", "edit"]));
   assert.deepEqual(new Set(VACATION_SCENARIOS.map(item => item.phase)), new Set(["practice", "assessment"]));
   for (const scenario of VACATION_SCENARIOS) {
@@ -96,34 +96,5 @@ test("scenario definitions cover both modes and phases with valid corrected deta
     assert.deepEqual(validateVacation(scenario.initial, seed, editId).map(issue => issue.code).sort(), [...scenario.expectedIssueCodes].sort());
     assert.deepEqual(validateVacation(scenario.corrected, seed, editId), []);
     assert.deepEqual([scenario.expectedSaved.startDate, scenario.expectedSaved.endDate, scenario.expectedSaved.coverageId, scenario.expectedSaved.status], [scenario.corrected.startDate, scenario.corrected.endDate, scenario.corrected.coverageId, 'pending']);
-  }
-});
-
-test("create and edit scenarios can be completed sequentially in both phases", () => {
-  for (const phase of ["practice", "assessment"]) {
-    const create = VACATION_SCENARIOS.find(item => item.phase === phase && item.mode === "create");
-    const edit = VACATION_SCENARIOS.find(item => item.phase === phase && item.mode === "edit");
-    assert.ok(create && edit?.requestId);
-    const created = saveVacation(createSeedRequests(), create.corrected, "VAC-created-task");
-    assert.deepEqual(created.issues, []);
-    const edited = saveVacation(created.requests, edit.corrected, "ignored", edit.requestId);
-    assert.deepEqual(edited.issues, []);
-    assert.equal(edited.requests.find(request => request.id === edit.requestId).startDate, edit.corrected.startDate);
-  }
-});
-test("scenario questions state the reference date and relevant request context explicitly", () => {
-  for (const scenario of VACATION_SCENARIOS) {
-    assert.ok(scenario.prompt.includes("November 2, 2026"));
-    if (scenario.mode === "create") {
-      assert.ok(scenario.prompt.includes("17 days available"));
-      assert.ok(scenario.prompt.includes("Alex Morgan"));
-    } else {
-      assert.ok(scenario.prompt.includes("VAC-1043 is pending for December 7-11, 2026"));
-      assert.ok(scenario.prompt.includes("VAC-1042 is approved for November 23-25"));
-      assert.ok(scenario.prompt.includes("VAC-1041 is rejected for November 16-17"));
-      assert.ok(scenario.prompt.includes("15 days"));
-      assert.ok(scenario.prompt.includes("20 days available for the replacement"));
-      assert.ok(scenario.prompt.includes("Jordan Lee"));
-    }
   }
 });

@@ -81,7 +81,7 @@ export function VacationScreens({
           headingRef={headingRef}
           errorsRef={errorsRef}
           onChange={updateDraft}
-          onReview={review}
+          onReview={event => review(event, scenarioId)}
           onBack={() => navigate(editingId ? "details" : "requests")}
           onCancel={() => navigate(editingId ? "details" : "requests")}
         />

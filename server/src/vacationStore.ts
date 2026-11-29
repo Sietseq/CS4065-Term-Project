@@ -1,79 +1,122 @@
 import { randomUUID } from "node:crypto";
-import {
-  createSeedRequests, getVacationScenario, scenarioIssuesAreCorrect, saveVacation,
-  validateVacation, type VacationDraft, type VacationRequest, type ValidationIssue,
-} from "@contoso/shared";
+import { createSeedRequests, saveVacation, type VacationDraft } from "@contoso/shared";
+import { VACATION_SCENARIOS, scenarioIssuesAreCorrect } from "@contoso/shared/scenarios";
 import { getSession } from "./sessions.ts";
 
-interface SessionVacationData {
-  phase: string;
-  requests: VacationRequest[];
-  identifiedScenarios: Set<string>;
-  completedScenarios: Set<string>;
+interface Outcome {
+  id: string; policyCorrect: boolean; task: "correct" | "incorrect" | "skipped";
+  elapsedSeconds: number | null; timingInterrupted: boolean;
+  validationFailures: number; incorrectSaves: number; totalMistakes: number;
 }
-
-const dataBySession = new Map<string, SessionVacationData>();
-
-function sessionData(sessionId: string): SessionVacationData | undefined {
-  const session = getSession(sessionId);
-  if (!session) return undefined;
-  let data = dataBySession.get(sessionId);
-  if (!data || data.phase !== session.phase) {
-    data = { phase: session.phase, requests: createSeedRequests(), identifiedScenarios: new Set(), completedScenarios: new Set() };
-    dataBySession.set(sessionId, data);
+interface Questionnaire { ease: number; helpfulness: number; satisfaction: number; comment: string }
+interface Run {
+  phase: string; index: number; answered: boolean; firstCorrect?: boolean;
+  requests: ReturnType<typeof createSeedRequests>; outcomes: Outcome[];
+  questionnaire?: Questionnaire;
+  measurement?: { start: number; pageId: string; interrupted: boolean; failures: Set<string> };
+}
+const runs = new Map<string, Run>();
+function state(id: string) {
+  const session = getSession(id);
+  if (!session) return;
+  let run = runs.get(id);
+  if (!run || run.phase !== session.phase) {
+    run = { phase: session.phase, index: 0, answered: false, requests: createSeedRequests(), outcomes: [] };
+    runs.set(id, run);
   }
-  return data;
+  const bank = VACATION_SCENARIOS.filter(item => item.phase === session.phase);
+  return { run, scenario: bank[run.index], total: bank.length, session };
+}
+export function getSessionRequests(id: string) { return state(id)?.run.requests; }
+export function current(id: string) {
+  const data = state(id);
+  if (!data) return;
+  const { run, scenario, total } = data;
+  return { index: run.index, total, requests: run.requests, answered: run.answered,
+    surveyed: !!run.questionnaire, scenario: scenario && {
+      id: scenario.id, title: scenario.title, prompt: scenario.prompt, issueChoices: scenario.issueChoices,
+      brief: run.answered ? scenario.brief : undefined, mode: scenario.mode
+    } };
+}
+function advance(run: Run) {
+  delete run.measurement;
+  run.index++; run.answered = false; delete run.firstCorrect; run.requests = createSeedRequests();
+}
+export function beginPortalTask(id: string, task: string, pageId: string) {
+  const data = state(id);
+  if (!data || data.scenario?.id !== task || data.run.phase !== "assessment" || !data.run.answered) return false;
+  const measurement = data.run.measurement ??= {
+    start: performance.now(), pageId, interrupted: false, failures: new Set<string>(),
+  };
+  if (measurement.pageId !== pageId) measurement.interrupted = true;
+  return true;
 }
 
-export function getSessionRequests(sessionId: string): VacationRequest[] | undefined {
-  return sessionData(sessionId)?.requests.map(request => ({ ...request }));
+function recordOutcome(run: Run, id: string, task: Outcome["task"], reviewFailures: number) {
+  const measurement = run.measurement;
+  const timingInterrupted = !measurement || measurement.interrupted;
+  const elapsedSeconds = measurement && !timingInterrupted ? Math.round(performance.now() - measurement.start) / 1000 : null;
+  const validationFailures = (measurement?.failures.size ?? 0) + reviewFailures;
+  const incorrectSaves = Number(task === "incorrect");
+  run.outcomes.push({ id, task, policyCorrect: run.firstCorrect!, elapsedSeconds, timingInterrupted,
+    validationFailures, incorrectSaves, totalMistakes: validationFailures + incorrectSaves });
 }
-
-export function getScenarioTaskState(sessionId: string, scenarioId: string) {
-  const data = sessionData(sessionId);
-  if (!data) return { kind: "unknown-session" as const };
-  const scenario = getVacationScenario(scenarioId);
-  if (!scenario) return { kind: "unknown-scenario" as const };
-  if (scenario.phase !== data.phase) return { kind: "phase-mismatch" as const };
-  const { expectedIssueCodes: _answers, corrected, initial: _initial, ...publicScenario } = scenario;
-  const identified = data.identifiedScenarios.has(scenario.id);
-  return { kind: "ready" as const, scenario: publicScenario, identified,
-    completed: data.completedScenarios.has(scenario.id), ...(identified ? { corrected } : {}) };
+export function identify(id: string, task: string, codes: string[]) {
+  const data = state(id);
+  if (!data?.scenario || data.scenario.id !== task) return;
+  const { run, scenario } = data;
+  const correct = scenarioIssuesAreCorrect(scenario, codes);
+  if (run.phase === "assessment") {
+    run.firstCorrect ??= correct;
+    run.answered = true;
+    return { accepted: true };
+  }
+  run.answered ||= correct;
+  return { accepted: run.answered };
 }
-export function submitScenarioIssues(sessionId: string, scenarioId: string, selectedCodes: readonly string[]) {
-  const data = sessionData(sessionId);
-  if (!data) return { kind: "unknown-session" as const };
-  const scenario = getVacationScenario(scenarioId);
-  if (!scenario) return { kind: "unknown-scenario" as const };
-  if (scenario.phase !== data.phase) return { kind: "phase-mismatch" as const };
-  const correct = scenarioIssuesAreCorrect(scenario, selectedCodes);
-  if (correct) data.identifiedScenarios.add(scenario.id);
-  return { kind: "answered" as const, correct, ...(correct ? { corrected: scenario.corrected } : {}) };
+export function submit(id: string, task: string, draft: VacationDraft, editingId?: string, reviewFailures = 0, attemptId: string = randomUUID()) {
+  const data = state(id);
+  if (!data?.scenario || data.scenario.id !== task || !data.run.answered) return;
+  const { scenario, run } = data;
+  if (run.phase === "assessment" && !run.measurement) return;
+  const savedId = editingId ?? "VAC-" + randomUUID();
+  const result = saveVacation(run.requests, draft, savedId, editingId);
+  if (result.issues.length) {
+    run.measurement?.failures.add(attemptId);
+    return { issues: result.issues };
+  }
+  const saved = result.requests.find(row => row.id === savedId)!;
+  const target = scenario.expectedSaved;
+  const correct = editingId === scenario.requestId && saved.startDate === target.startDate &&
+    saved.endDate === target.endDate && saved.coverageId === target.coverageId && saved.status === target.status;
+  if (run.phase === "practice" && !correct) return { mismatch: true };
+  run.requests = result.requests;
+  if (run.phase === "assessment") recordOutcome(run, task, correct ? "correct" : "incorrect", reviewFailures);
+  advance(run);
+  return { saved, requests: result.requests, taskCompleted: true };
 }
-
-export function submitScenarioRequest(sessionId: string, scenarioId: string, draft: VacationDraft) {
-  const data = sessionData(sessionId);
-  if (!data) return { kind: "unknown-session" as const };
-  const scenario = getVacationScenario(scenarioId);
-  if (!scenario) return { kind: "unknown-scenario" as const };
-  if (scenario.phase !== data.phase) return { kind: "phase-mismatch" as const };
-  if (!data.identifiedScenarios.has(scenario.id)) return { kind: "not-identified" as const };
-  const editingId = scenario.mode === "edit" ? scenario.requestId : undefined;
-  const issues = validateVacation(draft, data.requests, editingId);
-  if (issues.length) return { kind: "invalid" as const, issues };
-  const target = scenario.corrected;
-  if (draft.startDate !== target.startDate || draft.endDate !== target.endDate
-    || draft.coverageId !== target.coverageId || draft.note !== target.note)
-    return { kind: "task-mismatch" as const };
-  const id = editingId ?? `VAC-${randomUUID().slice(0, 8).toUpperCase()}`;
-  const result = saveVacation(data.requests, draft, id, editingId);
-  if (result.issues.length) return { kind: "invalid" as const, issues: result.issues };
-  data.requests = result.requests;
-  const saved = data.requests.find(request => request.id === id)!;
-  const expected = scenario.expectedSaved;
-  const taskCompleted = saved.startDate === expected.startDate && saved.endDate === expected.endDate
-    && saved.coverageId === expected.coverageId && saved.status === expected.status
-    && (scenario.mode === "create" || saved.id === scenario.requestId);
-  if (taskCompleted) data.completedScenarios.add(scenario.id);
-  return { kind: "saved" as const, requests: getSessionRequests(sessionId)!, saved: { ...saved }, taskCompleted };
+export function skip(id: string, task: string, reviewFailures = 0) {
+  const data = state(id);
+  if (!data?.scenario || data.scenario.id !== task || data.run.phase !== "assessment" || !data.run.measurement) return false;
+  recordOutcome(data.run, task, "skipped", reviewFailures);
+  advance(data.run);
+  return true;
+}
+export function survey(id: string, value: Questionnaire) {
+  const data = state(id);
+  if (!data || data.run.phase !== "assessment" || data.scenario) return false;
+  if (![value.ease, value.helpfulness, value.satisfaction].every(n => Number.isInteger(n) && n >= 1 && n <= 7)
+    || typeof value.comment !== "string" || value.comment.length > 2000) return false;
+  data.run.questionnaire ??= { ease: value.ease, helpfulness: value.helpfulness, satisfaction: value.satisfaction, comment: value.comment };
+  return true;
+}
+export function results(id: string) {
+  const data = state(id);
+  if (!data?.run.questionnaire || data.run.phase !== "assessment") return;
+  const { run, total, session } = data;
+  const tasksCorrect = run.outcomes.filter(x => x.task === "correct").length;
+  const policiesCorrect = run.outcomes.filter(x => x.policyCorrect).length;
+  return { participantId: session.participantId, condition: session.condition, tasksCorrect, totalTasks: total,
+    taskAccuracy: 100*tasksCorrect/total, policiesCorrect, totalQuestions: total, policyAccuracy: 100*policiesCorrect/total,
+    scenarios: run.outcomes, questionnaire: run.questionnaire };
 }

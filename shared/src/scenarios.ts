@@ -10,6 +10,7 @@ export interface VacationScenario {
   phase: ScenarioPhase;
   title: string;
   prompt: string;
+  brief: string;
   issueChoices: readonly { code: ValidationIssue["code"]; label: string }[];
   expectedIssueCodes: readonly ValidationIssue["code"][];
   initial: VacationDraft;
@@ -27,44 +28,48 @@ export const SCENARIO_ISSUE_CHOICES = [
   { code: "COVERAGE", label: "The coverage colleague is missing or invalid." },
 ] as const satisfies readonly { code: ValidationIssue["code"]; label: string }[];
 
-export const VACATION_SCENARIOS: readonly VacationScenario[] = [
-  {
-    id: "practice-create-v1", version: 1, mode: "create", phase: "practice",
-    title: "Review a new vacation request",
-    prompt: "Today is November 2, 2026 (the study reference date). You have 17 days available. You propose a vacation request for November 5-6, 2026, and selected Alex Morgan (yourself) as coverage. Existing requests: VAC-1043 pending December 7-11; VAC-1042 approved November 23-25; VAC-1041 rejected November 16-17. Identify every handbook rule the proposal violates.",
-    issueChoices: SCENARIO_ISSUE_CHOICES, expectedIssueCodes: ["NOTICE", "COVERAGE"],
-    initial: { startDate: "2026-11-05", endDate: "2026-11-06", coverageId: "alex", note: "" },
-    corrected: { startDate: "2026-11-09", endDate: "2026-11-10", coverageId: "jordan", note: "" },
-    expectedSaved: { startDate: "2026-11-09", endDate: "2026-11-10", coverageId: "jordan", status: "pending" },
-  },
-  {
-    id: "practice-edit-v1", version: 1, mode: "edit", phase: "practice",
-    title: "Review a change to a pending request",
-    prompt: "Today is November 2, 2026 (the study reference date). Your available balance is 15 days, including the five weekdays reserved by VAC-1043; replacing that request releases those five days, leaving 20 days available for the replacement. VAC-1043 is pending for December 7-11, 2026, with Jordan Lee as coverage and a note reading A week away with family. Your first task also created a pending request for November 9-10, 2026. VAC-1042 is approved for November 23-25; VAC-1041 is rejected for November 16-17. You are changing VAC-1043 to November 22-26, keeping Jordan Lee and the note. Identify every handbook rule this edit violates.",
-    issueChoices: SCENARIO_ISSUE_CHOICES, expectedIssueCodes: ["OVERLAP"], requestId: "VAC-1043",
-    initial: { startDate: "2026-11-22", endDate: "2026-11-26", coverageId: "jordan", note: "A week away with family." },
-    corrected: { startDate: "2026-11-16", endDate: "2026-11-20", coverageId: "jordan", note: "A week away with family." },
-    expectedSaved: { startDate: "2026-11-16", endDate: "2026-11-20", coverageId: "jordan", status: "pending" },
-  },
-  {
-    id: "assessment-create-v1", version: 1, mode: "create", phase: "assessment",
-    title: "Assess a new vacation request",
-    prompt: "Today is November 2, 2026 (the study reference date). You have 17 days available. You propose a vacation request for November 4-6, 2026, and selected Alex Morgan (yourself) as coverage. Existing requests: VAC-1043 pending December 7-11; VAC-1042 approved November 23-25; VAC-1041 rejected November 16-17. Identify every handbook rule the proposal violates.",
-    issueChoices: SCENARIO_ISSUE_CHOICES, expectedIssueCodes: ["NOTICE", "COVERAGE"],
-    initial: { startDate: "2026-11-04", endDate: "2026-11-06", coverageId: "alex", note: "" },
-    corrected: { startDate: "2026-11-16", endDate: "2026-11-17", coverageId: "sam", note: "" },
-    expectedSaved: { startDate: "2026-11-16", endDate: "2026-11-17", coverageId: "sam", status: "pending" },
-  },
-  {
-    id: "assessment-edit-v1", version: 1, mode: "edit", phase: "assessment",
-    title: "Assess a change to a pending request",
-    prompt: "Today is November 2, 2026 (the study reference date). Your available balance is 15 days, including the five weekdays reserved by VAC-1043; replacing that request releases those five days, leaving 20 days available for the replacement. VAC-1043 is pending for December 7-11, 2026, with Jordan Lee as coverage and a note reading A week away with family. Your first assessment task also created a pending request for November 16-17, 2026, with Sam Rivera as coverage. VAC-1042 is approved for November 23-25; VAC-1041 is rejected for November 16-17. You are changing VAC-1043 to November 22-24, keeping Jordan Lee and the note. Identify every handbook rule this edit violates.",
-    issueChoices: SCENARIO_ISSUE_CHOICES, expectedIssueCodes: ["OVERLAP"], requestId: "VAC-1043",
-    initial: { startDate: "2026-11-22", endDate: "2026-11-24", coverageId: "jordan", note: "A week away with family." },
-    corrected: { startDate: "2026-11-09", endDate: "2026-11-13", coverageId: "jordan", note: "A week away with family." },
-    expectedSaved: { startDate: "2026-11-09", endDate: "2026-11-13", coverageId: "jordan", status: "pending" },
-  },
+function scenario(id: string, title: string, situation: string, brief: string,
+  expectedIssueCodes: VacationScenario["expectedIssueCodes"], proposed: string[], target: string[], edit = false): VacationScenario {
+  const draft = ([startDate, endDate, coverageId]: string[]): VacationDraft => ({
+    startDate, endDate, coverageId, note: edit ? "A week away with family." : "",
+  });
+  const corrected = draft(target);
+  return { id, version: 1, title, brief, prompt: situation, issueChoices: SCENARIO_ISSUE_CHOICES,
+    phase: id.startsWith("practice") ? "practice" : "assessment", mode: edit ? "edit" : "create",
+    requestId: edit ? "VAC-1043" : undefined, expectedIssueCodes, initial: draft(proposed),
+    corrected, expectedSaved: { startDate: corrected.startDate, endDate: corrected.endDate,
+      coverageId: corrected.coverageId, status: "pending" } };
+}
 
+export const VACATION_SCENARIOS: readonly VacationScenario[] = [
+  scenario("practice-create-v1", "Family visit", "Today is November 2. You plan to travel November 5–6 and listed yourself as coverage.",
+    "Book November 9–10 with Jordan Lee covering.", ["NOTICE","COVERAGE"],
+    ["2026-11-05","2026-11-06","alex"], ["2026-11-09","2026-11-10","jordan"]),
+  scenario("practice-edit-v1", "Reschedule a family trip",
+    "You want to change your December 7–11 vacation request (VAC-1043). You have 17 days of leave available. Changing this request frees up the 5 days it currently holds, giving you 22 days to use for the replacement.\n\n" +
+    "You’d like to take November 9 through December 11, with Jordan covering. That would use 25 weekdays. You also have approved vacation on November 23–25.",
+    "Move VAC-1043 to November 16–20 with Jordan Lee covering.", ["OVERLAP","BALANCE"],
+    ["2026-11-09","2026-12-11","jordan"], ["2026-11-16","2026-11-20","jordan"], true),
+  scenario("practice-order-v1", "Moving house", "Sam can cover your move. The draft starts November 19 and ends November 18.",
+    "Book both moving days, November 18 and 19, with Sam Rivera covering.", ["ORDER"],
+    ["2026-11-19","2026-11-18","sam"], ["2026-11-18","2026-11-19","sam"]),
+  scenario("practice-weekdays-v1", "Weekend workshop", "Taylor can cover a workshop trip. The proposed leave runs Saturday November 28 through Sunday November 29.",
+    "Request the travel day, Monday November 30, with Taylor Chen covering.", ["WEEKDAYS"],
+    ["2026-11-28","2026-11-29","taylor"], ["2026-11-30","2026-11-30","taylor"]),
+  scenario("assessment-order-v1", "Apartment handover", "Your handover draft lists December 4 as the first day and December 3 as the last. Taylor is available.",
+    "The handover takes both December 3 and 4. Taylor Chen will cover.", ["ORDER"],
+    ["2026-12-04","2026-12-03","taylor"], ["2026-12-03","2026-12-04","taylor"]),
+  scenario("assessment-create-v1", "A change in childcare", "It is November 2. You drafted leave for November 4–6 with the coverage field empty.",
+    "Your family has arranged care until November 16. Request November 16 and 17 with Sam Rivera covering.", ["NOTICE","COVERAGE"],
+    ["2026-11-04","2026-11-06",""], ["2026-11-16","2026-11-17","sam"]),
+  scenario("assessment-weekdays-v1", "Return from a reunion", "Jordan agreed to cover. Your draft for the reunion includes only Saturday December 12 and Sunday December 13.",
+    "Your return flight uses one workday, December 14. Jordan Lee is covering.", ["WEEKDAYS"],
+    ["2026-12-12","2026-12-13","jordan"], ["2026-12-14","2026-12-14","jordan"]),
+  scenario("assessment-edit-v1", "Change travel arrangements",
+    "Your travel dates have changed. You’d like Taylor to cover November 16 through December 18, a total of 25 weekdays. You already have approved vacation on November 23–25.\n\n" +
+    "You plan to change your December 7–11 request (VAC-1043). You have 17 days available now. Changing that request gives you back its 5 days, so you have 22 days available for the new dates.",
+    "Your revised booking for VAC-1043 is November 30 through December 4. Taylor Chen will cover.", ["OVERLAP","BALANCE"],
+    ["2026-11-16","2026-12-18","taylor"], ["2026-11-30","2026-12-04","taylor"], true),
 ];
 
 export function getVacationScenario(id: string): VacationScenario | undefined {

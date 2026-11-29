@@ -64,7 +64,7 @@ export function VacationPortal({ portal, onExit, companion, sessionStatus, child
             </div>
           )}
           {children}
-          <footer className="portal-footer">Fictional data. Changes reset on refresh.</footer>
+          <footer className="portal-footer">Fictional study data.</footer>
         </main>
       </div>
       {companion}

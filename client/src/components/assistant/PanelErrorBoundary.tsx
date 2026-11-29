@@ -6,7 +6,6 @@
  * failure inside the panel and leaves the vacation workflow untouched.
  */
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { emitStudyEvent } from "./studyEvents";
 
 interface Props {
   sessionId: string | null;
@@ -21,14 +20,15 @@ export class PanelErrorBoundary extends Component<Props, State> {
   state: State = { message: null };
 
   static getDerivedStateFromError(error: unknown): State {
-    return { message: error instanceof Error ? error.message : "The assistant panel stopped working." };
+    return {
+      message:
+        error instanceof Error
+          ? error.message
+          : "The assistant panel stopped working.",
+    };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    emitStudyEvent("assistant_request_failed", {
-      sessionId: this.props.sessionId ?? undefined,
-      code: "ASSISTANT_PANEL_CRASHED",
-    });
     // Keep the detail in the console for the researcher; never shown to the participant.
     console.error("[assistant panel]", error, info.componentStack);
   }
@@ -36,7 +36,11 @@ export class PanelErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     if (this.state.message === null) return this.props.children;
     return (
-      <aside className="companion" aria-label="Onboarding assistant" data-testid="assistant-panel-crashed">
+      <aside
+        className="companion"
+        aria-label="Onboarding assistant"
+        data-testid="assistant-panel-crashed"
+      >
         <div className="assistant-error" role="alert">
           <p>The assistant stopped working.</p>
           <p>Your requests and the rest of the portal are unaffected.</p>

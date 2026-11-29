@@ -20,6 +20,15 @@ import {
   type WorkflowState,
 } from "@contoso/agent";
 import { assistanceAllowed, getSession, markDevFallback } from "./sessions.ts";
+import { current } from "./vacationStore.ts";
+
+function words(text: string): string {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? "";
+}
+
+export function containsScenarioQuestion(message: string, prompt: string): boolean {
+  return (" " + words(message) + " ").includes(" " + words(prompt) + " ");
+}
 
 const TRIGGERS: AssistantTrigger[] = ["question", "error_hint", "inactivity_hint", "expand"];
 
@@ -100,6 +109,22 @@ export function registerAssistantRoutes(app: Express): void {
         message: "Assistance is not available for this session.",
       });
       return;
+    }
+
+    const prompt = current(session.sessionId)?.scenario?.prompt;
+    if (prompt) {
+      if (containsScenarioQuestion(parsed.request.message, prompt)) {
+        response.type("text/event-stream").set("Cache-Control", "no-store");
+        sse(response, "done", {
+          text: "Try the question yourself first. If a handbook rule is unclear, you can ask me about it.",
+          citations: [], toolsUsed: [], fallback: false, model: "scenario-copy-check",
+          mode: loadAgentConfig().mode, latencyMs: 0,
+        });
+        response.end();
+        return;
+      }
+      parsed.request.history = parsed.request.history.filter(turn =>
+        turn.role !== "user" || !containsScenarioQuestion(turn.content, prompt));
     }
 
     let assistant: Assistant;

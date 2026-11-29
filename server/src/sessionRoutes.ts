@@ -32,6 +32,9 @@ export function registerSessionRoutes(app: Express): void {
       response.status(400).json({ code: "INVALID_REQUEST", message: `phase must be one of ${PHASES.join(", ")}.` });
       return;
     }
+    if (getSession(request.params.sessionId)?.phase === "assessment" && body.phase === "practice") {
+      response.status(409).json({ message: "Evaluation has already started." }); return;
+    }
     const session = setPhase(request.params.sessionId, body.phase as StudyPhase);
     if (!session) {
       response.status(404).json({ code: "UNKNOWN_SESSION", message: "No such session." });

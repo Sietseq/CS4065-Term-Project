@@ -1,6 +1,6 @@
 import type { Express } from "express";
 import type { VacationDraft } from "@contoso/shared";
-import { getScenarioTaskState, getSessionRequests, submitScenarioIssues, submitScenarioRequest } from "./vacationStore.ts";
+import { beginPortalTask, current, getSessionRequests, identify, results, skip, submit, survey } from "./vacationStore.ts";
 
 function isDraft(value: unknown): value is VacationDraft {
   if (!value || typeof value !== "object") return false;
@@ -24,36 +24,47 @@ export function registerVacationRoutes(app: Express): void {
     response.json({ requests });
   });
 
-  app.get("/api/session/:sessionId/scenarios/:scenarioId", (request, response) => {
-    const result = getScenarioTaskState(request.params.sessionId, request.params.scenarioId);
-    if (result.kind !== "ready") { failure(response, result.kind); return; }
-    response.json({ scenario: result.scenario, identified: result.identified, completed: result.completed,
-      ...(result.corrected ? { corrected: result.corrected } : {}) });
+  const base = "/api/session/:sessionId";
+  app.post(base + "/scenarios/:scenarioId/begin", (req, res) => {
+    const pageId = req.body?.pageId;
+    if (typeof pageId !== "string" || !pageId || pageId.length > 64) { res.sendStatus(400); return; }
+    if (beginPortalTask(String(req.params.sessionId), String(req.params.scenarioId), pageId)) res.json({ accepted: true });
+    else failure(res, "phase-mismatch");
   });
-  app.post("/api/session/:sessionId/scenarios/:scenarioId/identify", (request, response) => {
-    const body = (request.body ?? {}) as Record<string, unknown>;
-    if (!Array.isArray(body.issueCodes) || !body.issueCodes.every(code => typeof code === "string")) {
-      response.status(400).json({ code: "INVALID_REQUEST", message: "issueCodes must be an array of strings." });
-      return;
-    }
-    const result = submitScenarioIssues(request.params.sessionId, request.params.scenarioId, body.issueCodes as string[]);
-    if (result.kind !== "answered") { failure(response, result.kind); return; }
-    response.json({ correct: result.correct, ...(result.correct ? { corrected: result.corrected } : {}) });
+  app.get(base + "/current", (req, res) => {
+    const result = current(String(req.params.sessionId));
+    if (result) res.json(result); else failure(res, "unknown-session");
   });
-
-  app.post("/api/session/:sessionId/scenarios/:scenarioId/submit", (request, response) => {
-    const body = (request.body ?? {}) as Record<string, unknown>;
-    if (!isDraft(body.draft)) {
-      response.status(400).json({ code: "INVALID_REQUEST", message: "A complete vacation draft is required." });
-      return;
-    }
-    const result = submitScenarioRequest(request.params.sessionId, request.params.scenarioId, body.draft);
-    if (result.kind === "invalid") { response.status(422).json({ code: "VALIDATION_FAILED", issues: result.issues }); return; }
-    if (result.kind === "task-mismatch") {
-      response.status(422).json({ code: "TASK_MISMATCH", message: "This request does not match the corrected scenario details. Nothing was saved." });
-      return;
-    }
-    if (result.kind !== "saved") { failure(response, result.kind); return; }
-    response.json({ requests: result.requests, saved: result.saved, taskCompleted: result.taskCompleted });
+  app.post(base + "/scenarios/:scenarioId/identify", (req, res) => {
+    const codes = req.body?.issueCodes;
+    if (!Array.isArray(codes) || !codes.every(code => typeof code === "string")) { res.sendStatus(400); return; }
+    const result = identify(String(req.params.sessionId), String(req.params.scenarioId), codes);
+    if (result) res.json(result); else failure(res, "phase-mismatch");
+  });
+  app.post(base + "/scenarios/:scenarioId/submit", (req, res) => {
+    const { draft, editingId } = req.body ?? {};
+    if (!isDraft(draft) || (editingId !== undefined && typeof editingId !== "string")) { res.sendStatus(400); return; }
+    const { reviewFailures = 0, attemptId } = req.body;
+    if (!Number.isSafeInteger(reviewFailures) || reviewFailures < 0 ||
+      (attemptId !== undefined && (typeof attemptId !== "string" || !attemptId || attemptId.length > 64))) { res.sendStatus(400); return; }
+    const result = submit(String(req.params.sessionId), String(req.params.scenarioId), draft, editingId, reviewFailures, attemptId);
+    if (!result) { failure(res, "phase-mismatch"); return; }
+    if (result.issues) { res.status(422).json({ issues: result.issues }); return; }
+    if (result.mismatch) { res.status(422).json({ message: "Review the assignment details and try again." }); return; }
+    res.json(result);
+  });
+  app.post(base + "/scenarios/:scenarioId/skip", (req, res) => {
+    const reviewFailures = req.body?.reviewFailures ?? 0;
+    if (!Number.isSafeInteger(reviewFailures) || reviewFailures < 0) { res.sendStatus(400); return; }
+    if (skip(String(req.params.sessionId), String(req.params.scenarioId), reviewFailures)) res.json({ accepted: true });
+    else failure(res, "phase-mismatch");
+  });
+  app.post(base + "/questionnaire", (req, res) => {
+    if (survey(String(req.params.sessionId), req.body ?? {})) res.json({ accepted: true });
+    else res.sendStatus(400);
+  });
+  app.get(base + "/results", (req, res) => {
+    const result = results(String(req.params.sessionId));
+    if (result) res.json(result); else res.sendStatus(409);
   });
 }
